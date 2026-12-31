@@ -136,7 +136,7 @@
   (interactive)
   (gresreg-dialog-1 '(dialog 0 0 271 159
 		      (:caption "Gresreg")
-		      (:font 9 "MS UI Gothic")
+		      (:font 9 "Yu Gothic UI")
 		      (:control
 		       (:static nil "検索(&S):" #x50020000 7 10 42 8)
 		       (:combobox pat nil #x50210042 50 8 157 96)

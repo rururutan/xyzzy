@@ -435,7 +435,7 @@
     (setq dialog-template
           `(dialog 0 0 250 308
                    (:caption ,(concat (treeview-data-get 'treeview::display-name) " : TreeView 設定"))
-                   (:font 9  "MS UI Gothic")
+                   (:font 9  "Yu Gothic UI")
                    (:control
                     ,@controls)))
     (multiple-value-bind (result data)

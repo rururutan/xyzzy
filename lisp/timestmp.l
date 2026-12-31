@@ -206,7 +206,7 @@
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 260 120
 		    (:caption "日付と時刻")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:listbox list nil #x50a10001 4 5 192 114)
 		     (:button IDOK "OK" #x50030001 205 5 52 14)

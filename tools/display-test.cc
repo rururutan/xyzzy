@@ -11,6 +11,7 @@
 #include "display-win32.h"
 #include "toolbar-dpi.h"
 #include "bar-metrics.h"
+#include "filer-metrics.h"
 
 // Exercise the real DC path with an emoji surrounded by ASCII.
 static void
@@ -258,6 +259,7 @@ test_bar_dpi ()
           LOGFONTW lf;
           assert (GetObjectW (font, sizeof lf, &lf));
           assert (lf.lfHeight == MulDiv (12, dpi, 96) && lf.lfEscapement == angle);
+          assert (!wcscmp (lf.lfFaceName, L"Yu Gothic UI"));
           DeleteObject (font);
         }
       HFONT ruler = metrics.create_font (0, true);
@@ -270,6 +272,62 @@ test_bar_dpi ()
   assert (sample_color (fg, bg, true) == RGB (230, 230, 230));
   assert (sample_color (bg, bg, true) == RGB (30, 30, 30));
   assert (sample_color (fg, XCOLORREF (0xffffff), true) == GetSysColor (COLOR_WINDOWTEXT));
+}
+
+static LRESULT CALLBACK
+filer_test_proc (HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+  if (msg == WM_MEASUREITEM)
+    {
+      auto *mis = (MEASUREITEMSTRUCT *)lp;
+      auto *metrics = (FilerMetrics *)GetWindowLongPtr (hwnd, GWLP_USERDATA);
+      if (metrics)
+        mis->itemHeight = metrics->row_height (GetDlgItem (hwnd, int (wp)));
+      return TRUE;
+    }
+  return DefWindowProcW (hwnd, msg, wp, lp);
+}
+
+static void
+test_filer_dpi ()
+{
+  WNDCLASSW wc = {};
+  wc.lpfnWndProc = filer_test_proc;
+  wc.hInstance = GetModuleHandleW (nullptr);
+  wc.lpszClassName = L"FilerDpiTest";
+  assert (RegisterClassW (&wc));
+  HWND parent = CreateWindowW (wc.lpszClassName, L"", WS_OVERLAPPEDWINDOW,
+                               0, 0, 480, 320, nullptr, nullptr, wc.hInstance, nullptr);
+  HWND list = CreateWindowW (WC_LISTVIEWW, L"", WS_CHILD | LVS_REPORT | LVS_OWNERDRAWFIXED,
+                             0, 0, 400, 200, parent, HMENU (101), wc.hInstance, nullptr);
+  assert (list);
+  LVITEMW item = {};
+  assert (!SendMessageW (list, LVM_INSERTITEMW, 0, LPARAM (&item)));
+  HFONT old = nullptr;
+  FilerMetrics metrics (96);
+  SetWindowLongPtr (parent, GWLP_USERDATA, LONG_PTR (&metrics));
+  const int changes[] = {96, 144, 192, 120, 96};
+  for (int dpi : changes)
+    {
+      metrics = FilerMetrics (dpi);
+      HFONT font = metrics.create_font ();
+      assert (font);
+      metrics.apply_list_font (list, font);
+      LOGFONTW lf;
+      assert (GetObjectW (font, sizeof lf, &lf));
+      assert (!wcscmp (lf.lfFaceName, L"Yu Gothic UI"));
+      assert (lf.lfHeight == -MulDiv (9, dpi, 72));
+      assert (SendMessage (ListView_GetHeader (list), WM_GETFONT, 0, 0) == LRESULT (font));
+      RECT r;
+      assert (ListView_GetItemRect (list, 0, &r, LVIR_BOUNDS));
+      assert (r.bottom - r.top == metrics.row_height (list));
+      assert (r.bottom - r.top >= MulDiv (21, dpi, 96));
+      if (old) DeleteObject (old);
+      old = font;
+    }
+  DestroyWindow (parent);
+  DeleteObject (old);
+  UnregisterClassW (wc.lpszClassName, wc.hInstance);
 }
 
 int main ()
@@ -305,6 +363,7 @@ int main ()
   test_controls ();
   test_file_list ();
   test_bar_dpi ();
+  test_filer_dpi ();
   test_emoji (L"A\U0001f469\u200d\U0001f4bbB", 7);
   test_emoji (L"A\U0001f1ef\U0001f1f5B", 6);
   test_emoji (L"A\U0001f600B", 4);

@@ -139,7 +139,13 @@
 ;;
 (deftest fix-abbreviate-display-string ()
   "abbreviate-display-string で必要以上に文字列が省略されることがあるのを修正。"
-  (abbreviate-display-string "D:/src/cmigemo-1.3c-MIT/src/wordlist.h" 40 t)
+  ;; 40 で全文が収まるフォントもある。最初に省略が起きる幅で、
+  ;; 元の src と同じ長さの ... の直後から末尾までが残ることを確認する。
+  (let ((path "D:/src/cmigemo-1.3c-MIT/src/wordlist.h"))
+    (dotimes (i 40)
+      (let ((s (abbreviate-display-string path (- 40 i) t)))
+        (unless (equal s path)
+          (return s)))))
   => "D:/.../cmigemo-1.3c-MIT/src/wordlist.h")
 
 

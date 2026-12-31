@@ -216,7 +216,7 @@ Win32Sysdep::create_ui_font (int e)
   lf.lfHeight = 12;
   lf.lfCharSet = SHIFTJIS_CHARSET;
   lf.lfEscapement = e;
-  wcscpy (lf.lfFaceName, L"MS UI Gothic");
+  wcscpy (lf.lfFaceName, L"Yu Gothic UI");
   return CreateFontIndirectW (&lf);
 }
 

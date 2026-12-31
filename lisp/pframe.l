@@ -126,7 +126,7 @@
       (let ((l (sort (mapcar #'pseudo-frame-name *pseudo-frame-list*) #'string<)))
 	(dialog-box '(dialog 0 0 153 115
 		      (:caption "フレーム選択")
-		      (:font 9 "MS UI Gothic")
+		      (:font 9 "Yu Gothic UI")
 		      (:control
 		       (:listbox list nil #x50a10101 7 7 85 101)
 		       (:button IDOK "OK" #x50010001 96 7 50 14)

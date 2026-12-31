@@ -19,7 +19,7 @@
 	    ;; 切れて「どのビルドか」が読めなかった。
 	    `(dialog 0 0 260 162
 		     (:caption "について")
-		     (:font 9 "MS UI Gothic")
+		     (:font 9 "Yu Gothic UI")
 		     (:control
 		      (:button IDOK "おけ" #x50010001 220 7 33 14)
 		      (:static nil nil #x50020003 7 7 18 20)

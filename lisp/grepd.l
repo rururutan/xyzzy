@@ -308,7 +308,7 @@
   (interactive)
   (grep-dialog-1 '(dialog 0 0 271 157
 		   (:caption "Grep")
-		   (:font 9 "MS UI Gothic")
+		   (:font 9 "Yu Gothic UI")
 		   (:control
 		    (:static nil "パターン(&P):" #x50020000 7 10 42 8)
 		    (:combobox pat nil #x50210042 51 8 157 96)

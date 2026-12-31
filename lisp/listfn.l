@@ -27,7 +27,7 @@
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 286 162
 		    (:caption "関数(だいたい)一覧")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:listbox list nil #x50b10111 7 7 216 148)
 		     (:button IDOK "OK" #x50010001 229 7 50 14)

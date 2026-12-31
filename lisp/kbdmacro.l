@@ -79,7 +79,7 @@
 	(dialog-box
 	 '(dialog 0 0 187 135
 	   (:caption "キーボードマクロの保存")
-	   (:font 9 "MS UI Gothic")
+	   (:font 9 "Yu Gothic UI")
 	   (:control
 	    (:combobox combo nil #x50210501 7 7 119 121)
 	    (:button IDOK "OK" #x50010001 130 7 50 14)
@@ -99,7 +99,7 @@
       (dialog-box
        '(dialog 0 0 187 135
 	 (:caption "キーボードマクロの読み込み")
-	 (:font 9 "MS UI Gothic")
+	 (:font 9 "Yu Gothic UI")
 	 (:control
 	  (:listbox list nil #x50a10113 7 7 119 121)
 	  (:button load "読み込み(&L)" #x50010001 130 7 50 14)

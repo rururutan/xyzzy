@@ -29,7 +29,7 @@
 (defvar *search-dialog-template*
   '(dialog 0 0 242 95
     (:caption "文字列の検索")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:static nil "検索(&S):" #x50020000 7 10 28 8)
      (:combobox search nil #x50210842 39 8 140 96)
@@ -85,7 +85,7 @@
 (defvar *replace-dialog-template*
   '(dialog 0 0 242 115
     (:caption "文字列の置換")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:static nil "検索(&S):" #x50020000 7 10 32 8)
      (:combobox search nil #x50210842 39 7 140 96)
@@ -164,7 +164,7 @@
 (defvar *count-matches-dialog-template*
   '(dialog 0 0 242 84
     (:caption "一致する文字列を数える")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:static nil "検索(&S):" #x50020000 7 10 31 8)
      (:combobox search nil #x50210842 39 8 140 96)
@@ -210,7 +210,7 @@
       (dialog-box
        `(dialog 0 0 156 61
 		(:caption "指定行へ移動")
-		(:font 9 "MS UI Gothic")
+		(:font 9 "Yu Gothic UI")
 		(:control
 		 (:static nil "行番号(&L):" #x50020000 7 16 40 8)
 		 (:edit line nil #x50810086 49 12 40 14)
@@ -323,7 +323,7 @@
   (multiple-value-bind (result data)
       (dialog-box `(dialog 0 0 237 72
 			   (:caption ,title)
-			   (:font 9 "MS UI Gothic")
+			   (:font 9 "Yu Gothic UI")
 			   (:control
 			    (:static nil "コマンドライン(&C):" #x50020000 7 7 48 8)
 			    (:combobox cmd nil #x50210042 7 19 166 62)
@@ -370,7 +370,7 @@
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 186 162
 		    (:caption "制御コードの入力")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:button IDOK "OK" #x50010001 129 7 50 14)
 		     (:button IDCANCEL "キャンセル" #x50010000 129 24 50 14)
@@ -418,7 +418,7 @@
     (multiple-value-bind (result data)
 	(dialog-box '(dialog 0 0 219 131
 		      (:caption "xyzzyの選択")
-		      (:font 9 "MS UI Gothic")
+		      (:font 9 "Yu Gothic UI")
 		      (:control
 		       (:listbox list nil #x50b10101 7 7 205 97)
 		       (:button IDOK "OK" #x50010001 107 110 50 14)
@@ -435,7 +435,7 @@
   (multiple-value-bind (result data)
       (dialog-box `(dialog 0 0 200 120
 		    (:caption "ショートカットの作成")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:button nil "プログラム:" #x50000007 7 7 186 30)
 		     (:button xyzzycli-exe "xyzzycli.exe (&C)" #x50030009 12 20 80 10)

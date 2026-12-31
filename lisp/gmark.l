@@ -72,7 +72,7 @@
 (defvar *mark-dialog-template*
   '(dialog 0 0 260 123
     (:caption "マーク")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:listbox list nil #x50a10011 4 5 192 114)
      (:button go "移動(&G)" #x50030001 205 5 52 14)

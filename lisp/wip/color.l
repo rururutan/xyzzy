@@ -1425,7 +1425,7 @@ COLOR-NAME と RGB値 の対応以外に、種類の仕切り文字列も含む�
     (multiple-value-bind (result data)
         (dialog-box '(dialog 0 0 186 162
                       (:caption "カラーコードの入力")
-                      (:font 9 "MS UI Gothic")
+                      (:font 9 "Yu Gothic UI")
                       (:control
                        (:listbox list nil #x50b10111 7 7 116 148)
                        (:button IDOK "OK" #x50010001 129 7 50 14)
@@ -1444,7 +1444,7 @@ COLOR-NAME と RGB値 の対応以外に、種類の仕切り文字列も含む�
     (multiple-value-bind (result data)
         (dialog-box '(dialog 0 0 186 162
                       (:caption "カラーコードの入力")
-                      (:font 9 "MS UI Gothic")
+                      (:font 9 "Yu Gothic UI")
                       (:control
                        (:listbox list nil #x50b10111 7 7 116 148)
                        (:button IDOK "OK" #x50010001 129 7 50 14)

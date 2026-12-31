@@ -86,7 +86,7 @@
 (defvar *make-tags-file-dialog-template*
   '(dialog 0 0 226 81
     (:caption "タグファイルを作る")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:static nil "ソースディレクトリ(&S):" #x50020000 7 7 58 8)
      (:edit src nil #x50810080 7 19 148 14)

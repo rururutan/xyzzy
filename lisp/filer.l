@@ -231,7 +231,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 (defvar *filer-path-mask-dialog-template*
   '(dialog 0 0 219 135
     (:caption "パスマスク")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:listbox list nil #x50a10111 7 7 150 104)
      (:static nil "マスク(&M):" #x50020000 7 118 27 8)
@@ -264,7 +264,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 (defvar *filer-mark-mask-dialog-template*
   '(dialog 0 0 219 135
     (:caption "まとめてマーク")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:listbox list nil #x50a10111 7 7 150 104)
      (:static nil "マスク(&M):" #x50020000 7 118 27 8)
@@ -288,7 +288,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 (defvar *filer-jump-directory-dialog-template*
   '(dialog 0 0 219 135
     (:caption "ディレクトリ移動")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:listbox list nil #x50b10111 7 7 150 104)
      (:static nil "パス(&P):" #x50020000 7 118 22 8)
@@ -336,7 +336,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 	(dialog-box
 	 '(dialog 0 0 235 153
 	   (:caption "同名ファイルの確認")
-	   (:font 9 "MS UI Gothic")
+	   (:font 9 "Yu Gothic UI")
 	   (:control
 	    (:button text nil #x50000007 7 7 166 55)
 	    (:button yes "する(&Y)" #x50000009 15 20 37 10)
@@ -390,7 +390,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 215 77
 		    (:caption "書き込み禁止ファイルの確認")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:static nil "書込み禁止ファイルです。強制的に上書きしますか?" #x50020000 7 7 146 8)
 		     (:static to nil #x50020080 7 31 144 8)
@@ -546,7 +546,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 215 71
 		    (:caption "別名でコピー")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:static nil "新しいファイル名(&N):" #x50020000 7 38 55 8)
 		     (:edit new nil #x50810080 7 48 144 14)
@@ -597,7 +597,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 219 79
 		    (:caption "ファイル削除の確認")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:button IDCANCEL "いいえ(&N)" #x50010000 161 23 50 14)
 		     (:button all "ねこそぎ(&A)" #x50010000 161 39 50 14)
@@ -683,7 +683,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 (defun filer-query-delete (files)
   (eq (dialog-box '(dialog 0 0 254 115
 		    (:caption "削除の確認")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:button IDOK "はい(&Y)" #x50010001 197 7 50 14)
 		     (:button IDCANCEL "いいえ(&N)" #x50010000 197 24 50 14)
@@ -723,7 +723,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 220 135
 		    (:caption "削除マスク")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:listbox list nil #x50a10111 7 7 150 104)
 		     (:static nil "マスク(&M):" #x50020000 7 118 27 8)
@@ -759,7 +759,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 (defvar *filer-attributes-dialog-template*
   '(dialog 0 0 275 113
     (:caption "ファイルの属性")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:button nil "ファイルの属性(&B)" #x50000007 7 7 74 83)
      (:button readonly "読み取り専用(&R)" #x50010006 14 19 63 10)
@@ -880,7 +880,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
     (multiple-value-bind (result data)
 	(dialog-box '(dialog 0 0 231 87
 		      (:caption "ディレクトリの作成")
-		      (:font 9 "MS UI Gothic")
+		      (:font 9 "Yu Gothic UI")
 		      (:control
 		       (:static nil "作成するディレクトリ(&N):" #x50020000 7 38 64 8)
 		       (:edit newdir nil #x50810080 7 47 162 14)
@@ -920,7 +920,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 251 95
 		    (:caption "ファイルの圧縮")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:static nil "ファイル名(&N):" #x50020000 7 64 38 8)
 		     (:edit name nil #x50810080 7 74 160 14)
@@ -1002,7 +1002,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 	  (dialog-box
 	   `(dialog 0 0 273 237
 		    (:caption ,(concat (file-namestring file) "の中身"))
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:listbox list nil #x50b10911 7 7 259 202)
 		     (:button IDOK "開く" #x50010001 158 216 50 14)
@@ -1042,7 +1042,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 209 67
 		    (:caption "名前の変更")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:static nil "新しいファイル名(&N):" #x50020000 7 35 55 8)
 		     (:edit new nil #x50810080 7 45 140 14)
@@ -1067,7 +1067,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
       (multiple-value-bind (result data)
 	  (dialog-box '(dialog 0 0 189 79
 			(:caption "一気にリネーム")
-			(:font 9 "MS UI Gothic")
+			(:font 9 "Yu Gothic UI")
 			(:control
 			 (:static nil "変更前ファイル名(正規表現)(&P):" #x50020000 7 7 90 8)
 			 (:combobox from nil #x50210042 7 17 119 73)
@@ -1097,7 +1097,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 	  (setq result (dialog-box
 			'(dialog 0 0 235 151
 			  (:caption "よろし?")
-			  (:font 9 "MS UI Gothic")
+			  (:font 9 "Yu Gothic UI")
 			  (:control
 			   (:listbox list nil #x50b10103 7 7 165 137)
 			   (:button IDOK "OK" #x50010001 178 7 50 14)
@@ -1161,7 +1161,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 251 73
 		    (:caption "ファイルの検索")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:static nil "ファイル名(&F):" #x50020000 7 28 37 8)
 		     (:combobox name nil #x50210042 47 25 143 85)
@@ -1190,7 +1190,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 		 (multiple-value-setq (result data)
 		   (dialog-box '(dialog 0 0 279 204
 				 (:caption "検索結果")
-				 (:font 9 "MS UI Gothic")
+				 (:font 9 "Yu Gothic UI")
 				 (:control
 				  (:listbox list nil #x50b10111 7 7 265 176)
 				  (:button copy "結果をコピー(&C)" #x50010000 168 187 50 14)
@@ -1214,7 +1214,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 231 57
 		    (:caption "ファイルを探すよ")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:static nil "ファイル名(&F):" #x50020000 7 7 37 8)
 		     (:combobox name nil #x50210002 7 19 162 88)
@@ -1256,7 +1256,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
   (multiple-value-bind (result data)
       (dialog-box '(dialog 0 0 231 57
 		    (:caption "ファイル名")
-		    (:font 9 "MS UI Gothic")
+		    (:font 9 "Yu Gothic UI")
 		    (:control
 		     (:static nil "ファイル名(&F):" #x50020000 7 7 37 8)
 		     (:combobox name nil #x50210002 7 19 162 88)
@@ -1288,7 +1288,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
 	     (x (logand s 3)))
 	(dialog-box '(dialog 0 0 143 147
 		      (:caption "ファイルのソート")
-		      (:font 9 "MS UI Gothic")
+		      (:font 9 "Yu Gothic UI")
 		      (:control
 		       (:button nil "ソート方法" #x50000007 7 7 70 78)
 		       (:button name "名前(&N)" #x50030009 13 21 39 10)
@@ -1359,7 +1359,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
       (multiple-value-bind (result data)
 	  (dialog-box '(dialog 0 0 184 107
 			(:caption "送っちゃうよ")
-			(:font 9 "MS UI Gothic")
+			(:font 9 "Yu Gothic UI")
 			(:control
 			 (:listbox list nil #x50b10001 2 3 118 103)
 			 (:button IDOK "送る" #x50030001 128 7 52 14)
@@ -1392,7 +1392,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
     (multiple-value-bind (result data)
 	(dialog-box '(dialog 0 0 184 107
 		      (:caption "送っちゃうよ")
-		      (:font 9 "MS UI Gothic")
+		      (:font 9 "Yu Gothic UI")
 		      (:control
 		       (:listbox list nil #x50b10001 2 3 118 103)
 		       (:button IDOK "送る" #x50030001 128 7 52 14)
@@ -1448,7 +1448,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
       (require "grepd")
       (grep-dialog-1 '(dialog 0 0 271 139
 		       (:caption "Grep")
-		       (:font 9 "MS UI Gothic")
+		       (:font 9 "Yu Gothic UI")
 		       (:control
 			(:static nil "パターン(&P):" #x50020000 7 10 38 8)
 			(:combobox pat nil #x50210042 51 8 157 96)
@@ -1471,7 +1471,7 @@ K:mkdir  L:ドライブ  M:移動  N:ファイル名  O:圧縮  P:DIR??"
       (require "gresregd")
       (gresreg-dialog-1 '(dialog 0 0 271 142
 			  (:caption "Gresreg")
-			  (:font 9 "MS UI Gothic")
+			  (:font 9 "Yu Gothic UI")
 			  (:control
 			   (:static nil "検索(&S):" #x50020000 7 10 32 8)
 			   (:combobox pat nil #x50210042 50 8 157 96)

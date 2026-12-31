@@ -189,7 +189,7 @@ arg: ノードが渡された場合、ノードの属するバッファ
           `(dialog 0 0 ,dialog-size-width ,dialog-size-height
                    (:caption ,(format nil "outline-tree HTML 出力: <~A>"
                                       (buffer-name target-buffer)))
-                   (:font 9 "MS UI Gothic")
+                   (:font 9 "Yu Gothic UI")
                    (:control
                     ,@controls)))
     (multiple-value-bind (result data)

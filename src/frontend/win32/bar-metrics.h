@@ -18,7 +18,7 @@ struct BarMetrics
     lf.lfEscapement = angle;
     if (!ruler)
       lf.lfCharSet = SHIFTJIS_CHARSET;
-    lstrcpyW (lf.lfFaceName, ruler ? L"Arial" : L"MS UI Gothic");
+    lstrcpyW (lf.lfFaceName, ruler ? L"Arial" : L"Yu Gothic UI");
     return CreateFontIndirectW (&lf);
   }
 };

@@ -10,6 +10,11 @@
 #include "font.h"
 #include "font-win32.h"
 #include "Filer.h"
+#include "filer-metrics.h"
+
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
 #include "colors.h"
 #include "ctxmenu.h"
 #include "com.h"
@@ -20,6 +25,9 @@
 #endif
 
 static FontObject filer_font;
+// Stored LOGFONT heights are relative to the DPI at which they were set.
+// A zero reference indicates an explicit pixel size.
+static int filer_font_dpi = 96;
 
 ///////////////////////////////////////////////////////////////
 // FilerView
@@ -84,27 +92,23 @@ FilerView::~FilerView ()
 }
 
 void
-FilerView::measure_item (MEASUREITEMSTRUCT *mis) const
+FilerView::remember_columns (int dpi)
 {
-  mis->itemHeight = get_font_height (fv_hwnd) + 5;
+  for (int i = 0; i < NHEADER_COLUMNS; ++i)
+    {
+      int width = ListView_GetColumnWidth (fv_hwnd, i);
+      if (width != MulDiv (fv_columns[i], dpi, 96))
+        fv_columns[i] = MulDiv (width, 96, dpi);
+    }
 }
 
 void
-FilerView::set_font () const
+FilerView::apply_font (HFONT font, int dpi)
 {
-  if (!filer_font.font_handle ())
-    {
-      LOGFONTW lf;
-      if (read_conf (cfgFont, cfgFiler, lf))
-        {
-          lf.lfCharSet = SHIFTJIS_CHARSET;
-          filer_font.create (lf);
-          filer_font.get_metrics ();
-        }
-    }
-
-  if (filer_font.font_handle ())
-    SendMessage (fv_hwnd, WM_SETFONT, WPARAM (filer_font.font_handle ()), 1);
+  FilerMetrics metrics (dpi);
+  metrics.apply_list_font (fv_hwnd, font);
+  for (int i = 0; i < NHEADER_COLUMNS; ++i)
+    ListView_SetColumnWidth (fv_hwnd, i, metrics.px (fv_columns[i]));
 }
 
 void
@@ -421,7 +425,6 @@ FilerView::init_view (HWND hwnd, HWND hwnd_mask, HWND hwnd_marks,
                   fv_sort))
     fv_sort = 0;
 
-  set_font ();
   ListView_SetExStyle (fv_hwnd, LVS_EXREPORTEX | LVS_EXTENDKBD | LVS_PROCESSKEY);
   ListView_SetSortMark (fv_hwnd,
                         (fv_sort & SORT_MASK) == SORT_EXT ? -1 : fv_sort & SORT_MASK,
@@ -432,6 +435,7 @@ FilerView::init_view (HWND hwnd, HWND hwnd_mask, HWND hwnd_marks,
                      ? (fv_parent->left_window_p (this)
                         ? cfgColumnLeft : cfgColumnRight)
                      : cfgColumn));
+  remember_columns (96);
   fv_regular_file_index = -(filer_data::ICON_REGULAR_FILE + 1);
   fv_directory_index = -(filer_data::ICON_DIRECTORY + 1);
   if (!fv_retrieve_icon)
@@ -478,11 +482,15 @@ FilerView::save_column () const
 {
   if (fv_hwnd)
     {
-      save_list_column_width (fv_hwnd, 4, cfgFiler,
-                              (fv_parent->dual_window_p ()
-                               ? (fv_parent->left_window_p (this)
-                                  ? cfgColumnLeft : cfgColumnRight)
-                               : cfgColumn));
+      const char *key = !fv_parent->dual_window_p () ? cfgColumn
+                        : fv_parent->left_window_p (this) ? cfgColumnLeft : cfgColumnRight;
+      for (int width : fv_columns)
+        if (width > 0)
+          {
+            write_conf (cfgFiler, key, fv_columns, NHEADER_COLUMNS);
+            flush_conf ();
+            break;
+          }
       RevokeDragDrop (fv_hwnd);
     }
 }
@@ -1643,6 +1651,41 @@ Filer::save_geometry_p (int &posp, int &sizep) const
     }
 }
 
+void
+Filer::update_fonts ()
+{
+  FilerMetrics metrics (FilerMetrics::window_dpi (id_hwnd));
+  HFONT ui = metrics.create_font ();
+  if (!ui)
+    return;
+
+  // Respect a user-specified list font without sharing resized handles
+  // between modal and modeless filers on different monitors.
+  HFONT list = 0;
+  if (filer_font.font_handle ())
+    {
+      LOGFONTW lf = filer_font.logfont ();
+      if (filer_font_dpi)
+        lf.lfHeight = MulDiv (lf.lfHeight, metrics.dpi, filer_font_dpi);
+      list = CreateFontIndirectW (&lf);
+    }
+  HFONT old_ui = f_ui_font, old_list = f_list_font;
+  f_ui_font = ui;
+  f_list_font = list;
+  f_dpi = metrics.dpi;
+  f_guide_height = 0;
+
+  for (HWND child = GetWindow (id_hwnd, GW_CHILD); child; child = GetWindow (child, GW_HWNDNEXT))
+    if (child != f_fv1.fv_hwnd && child != f_fv2.fv_hwnd && child != f_vwindow.hwnd ())
+      SendMessage (child, WM_SETFONT, WPARAM (ui), FALSE);
+  f_fv1.apply_font (list ? list : ui, f_dpi);
+  if (dual_window_p ())
+    f_fv2.apply_font (list ? list : ui, f_dpi);
+  SendMessage (f_hwnd_status, WM_SIZE, 0, 0);
+  if (old_list) DeleteObject (old_list);
+  if (old_ui) DeleteObject (old_ui);
+}
+
 BOOL
 Filer::InitDialog ()
 {
@@ -1670,6 +1713,17 @@ Filer::InitDialog ()
     {
       EndDialog (IDCANCEL);
       return 0;
+    }
+
+  if (!filer_font.font_handle ())
+    {
+      LOGFONTW lf;
+      if (read_conf (cfgFont, cfgFiler, lf))
+        {
+          lf.lfCharSet = SHIFTJIS_CHARSET;
+          filer_font.create (lf);
+          filer_font.get_metrics ();
+        }
     }
 
   f_vwindow.init (id_hwnd, &f_vbuffer);
@@ -1708,6 +1762,7 @@ Filer::InitDialog ()
       print_condition (nonlocal_jump::data ());
     }
   f_pview->activate (1);
+  update_fonts ();
 
   int posp, sizep;
   save_geometry_p (posp, sizep);
@@ -2083,20 +2138,21 @@ Filer::Size (int w, int h)
     }
   else
     {
+      FilerMetrics metrics (f_dpi);
       if (!f_guide_height)
         {
-          HFONT hf = HFONT (SendMessage (id_hwnd, WM_GETFONT, 0, 0));
+          HFONT hf = f_ui_font ? f_ui_font : HFONT (SendMessage (id_hwnd, WM_GETFONT, 0, 0));
           HDC hdc = GetDC (id_hwnd);
           HGDIOBJ of = SelectObject (hdc, hf);
           TEXTMETRIC tm;
           GetTextMetrics (hdc, &tm);
-          f_guide_height = tm.tmExternalLeading + tm.tmHeight;
+          f_guide_height = tm.tmExternalLeading + tm.tmHeight + metrics.px (2);
           SelectObject (hdc, of);
           ReleaseDC (id_hwnd, hdc);
         }
 
-      f_guide_area.left = 5;
-      f_guide_area.right = w - 5;
+      f_guide_area.left = metrics.px (5);
+      f_guide_area.right = w - metrics.px (5);
       f_guide_area.bottom = h;
       f_guide_area.top = h - f_guide_height * f_guide_nlines;
       InvalidateRect (id_hwnd, &f_guide_area, 1);
@@ -2180,9 +2236,10 @@ Filer::Paint ()
   HDC hdc = BeginPaint (id_hwnd, &ps);
   if (f_guide_height)
     {
-      HFONT hf = HFONT (SendMessage (id_hwnd, WM_GETFONT, 0, 0));
+      HFONT hf = f_ui_font ? f_ui_font : HFONT (SendMessage (id_hwnd, WM_GETFONT, 0, 0));
       HGDIOBJ of = SelectObject (hdc, hf);
-      int obk = SetBkColor (hdc, win32_sysdep.btn_face);
+      COLORREF obk = SetBkColor (hdc, win32_sysdep.btn_face);
+      COLORREF ofg = SetTextColor (hdc, win32_sysdep.btn_text);
 
       if (stringp (f_lguide_text))
         paint_text (hdc, f_lguide_text, f_guide_area);
@@ -2197,6 +2254,7 @@ Filer::Paint ()
               paint_text (hdc, xcar (p), r);
             }
         }
+      SetTextColor (hdc, ofg);
       SetBkColor (hdc, obk);
       SelectObject (hdc, of);
     }
@@ -2278,6 +2336,9 @@ Filer::WndProc (UINT msg, WPARAM wparam, LPARAM lparam)
         }
       else
         xsymbol_value (Vfiler_last_file_mask) = pv ()->get_file_mask ();
+      f_fv1.remember_columns (f_dpi);
+      if (dual_window_p ())
+        f_fv2.remember_columns (f_dpi);
       f_fv1.save_column ();
       if (dual_window_p ())
         f_fv2.save_column ();
@@ -2292,6 +2353,28 @@ Filer::WndProc (UINT msg, WPARAM wparam, LPARAM lparam)
 
     case WM_GETMINMAXINFO:
       return GetMinMaxInfo ((MINMAXINFO *)lparam);
+
+    case WM_DPICHANGED:
+      // Let the PerMonitorV2 dialog manager scale the control rectangles
+      // before resetting the owner-drawn rows and the custom layout.
+      if (f_ui_font)
+        {
+          f_fv1.remember_columns (f_dpi);
+          if (dual_window_p ())
+            f_fv2.remember_columns (f_dpi);
+          PostMessage (id_hwnd, WM_PRIVATE_SIZE, 0, 0);
+        }
+      return 0;
+
+    case WM_PRIVATE_SIZE:
+      {
+        update_fonts ();
+        RECT r;
+        GetClientRect (id_hwnd, &r);
+        Size (r.right, r.bottom);
+        RedrawWindow (id_hwnd, 0, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+        return 1;
+      }
 
     case WM_SIZE:
       SendMessage (f_hwnd_status, msg, wparam, lparam);
@@ -2367,13 +2450,10 @@ Filer::WndProc (UINT msg, WPARAM wparam, LPARAM lparam)
     case WM_MEASUREITEM:
       if (f_ctx_menu2)
         return f_ctx_menu2->HandleMenuMsg (msg, wparam, lparam) == NOERROR;
-      switch (wparam)
+      if (wparam == IDC_LIST1 || wparam == IDC_LIST2)
         {
-        case IDC_LIST1:
-          f_fv1.measure_item ((MEASUREITEMSTRUCT *)lparam);
-          return 1;
-        case IDC_LIST2:
-          f_fv2.measure_item ((MEASUREITEMSTRUCT *)lparam);
+          HWND list = GetDlgItem (id_hwnd, int (wparam));
+          ((MEASUREITEMSTRUCT *)lparam)->itemHeight = FilerMetrics (f_dpi).row_height (list);
           return 1;
         }
       return 0;
@@ -3310,9 +3390,9 @@ Fget_filer_font ()
 
   LOGFONTW lf = filer_font.logfont ();
   int size = lf.lfHeight;
-  BOOL size_pixel_p = app.text_font.size_pixel_p ();
+  BOOL size_pixel_p = !filer_font_dpi;
   if (!size_pixel_p)
-    size = FontObject::pixel_to_point (size);
+    size = MulDiv (size, 72, filer_font_dpi);
 
   return make_list (Kface, make_string ((const Char *)lf.lfFaceName, wcslen (lf.lfFaceName)),
                     Ksize, make_fixnum (size),
@@ -3328,6 +3408,8 @@ Fset_filer_font (lisp keys)
   if (!FontObject::update (lf, keys, false))
     return Qnil;
 
+  if (find_keyword (Ksize, keys) != Qnil)
+    filer_font_dpi = find_keyword_bool (Ksize_pixel_p, keys) ? 0 : FontObject::dpi ();
   filer_font.create (lf);
   filer_font.get_metrics ();
 

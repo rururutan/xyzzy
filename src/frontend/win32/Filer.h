@@ -129,6 +129,7 @@ protected:
   int fv_sort;
 
   Filer *fv_parent;
+  int fv_columns[NHEADER_COLUMNS] = {};
 
   file_masks fv_masks;
 
@@ -213,8 +214,8 @@ public:
 
   void activate (int);
   void subscribe_reload (lisp, int);
-  void measure_item (MEASUREITEMSTRUCT *mis) const;
-  void set_font () const;
+  void remember_columns (int dpi);
+  void apply_font (HFONT, int dpi);
   void set_colors () const;
   int modify_column_width (int, int) const;
 
@@ -271,7 +272,7 @@ class Filer: public IdleDialog
   void unchain ();
 
 public:
-  HWND f_hwnd_status;
+  HWND f_hwnd_status = 0;
 
   static Filer *current_filer ();
   static FilerView *pview ();
@@ -301,6 +302,9 @@ protected:
   int f_multi;
   int f_fdispatch;
 
+  HFONT f_ui_font = 0;
+  HFONT f_list_font = 0;
+  int f_dpi = 96;
   RECT f_guide_area;
   int f_guide_nlines;
   int f_guide_height;
@@ -343,6 +347,7 @@ public:
 
 protected:
   BOOL InitDialog ();
+  void update_fonts ();
   BOOL Notify (NMHDR *);
   BOOL Command (WPARAM, LPARAM);
   int process_keys (const LV_PROCESSKEY *);
@@ -530,6 +535,8 @@ FilerView::get_file_mask () const
 inline
 Filer::~Filer ()
 {
+  if (f_list_font) DeleteObject (f_list_font);
+  if (f_ui_font) DeleteObject (f_ui_font);
   unchain ();
 }
 

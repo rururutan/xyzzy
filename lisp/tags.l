@@ -110,7 +110,7 @@
 (defvar *select-tags-entry-dialog-template*
   '(dialog 0 0 254 107
     (:caption "タグジャンプ")
-    (:font 9 "MS UI Gothic")
+    (:font 9 "Yu Gothic UI")
     (:control
      (:listbox list nil #x50b10001 2 3 188 103)
      (:button IDOK "移動(&G)" #x50030001 198 7 52 14)
