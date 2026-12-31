@@ -6,7 +6,7 @@
 #endif
 #undef NDEBUG
 #include <cassert>
-#include "eaw.h"
+#include "emoji.h"
 #include "xcolor.h"
 #include "display-win32.h"
 #include "toolbar-dpi.h"
@@ -27,9 +27,8 @@ test_emoji (const wchar_t *text, int len)
   HBITMAP bitmap = CreateDIBSection (dc, &info, DIB_RGB_COLORS, &pixels, 0, 0);
   HGDIOBJ old = SelectObject (dc, bitmap);
   RECT clip = { 0, 0, 80, 40 };
-  INT dx[] = { 20, 40, 0, 20 };
-  if (len == 3)
-    dx[2] = 20;
+  INT dx[emoji_max_units + 2] = { 20, 40 };
+  dx[len - 1] = 20;
   SetBkColor (dc, RGB (255, 255, 255));
   draw_cell_text (dc, 0, 0, 0, 0, ETO_OPAQUE | ETO_CLIPPED,
                   &clip, text, len, dx);
@@ -275,6 +274,7 @@ test_bar_dpi ()
 
 int main ()
 {
+  assert (SUCCEEDED (CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED)));
   test_dialog_and_menu ();
   HWND editor = CreateWindowW (L"Static", L"", WS_POPUP | WS_VSCROLL | WS_HSCROLL,
                                0, 0, 200, 150, nullptr, nullptr, nullptr, nullptr);
@@ -305,6 +305,8 @@ int main ()
   test_controls ();
   test_file_list ();
   test_bar_dpi ();
+  test_emoji (L"A\U0001f469\u200d\U0001f4bbB", 7);
+  test_emoji (L"A\U0001f1ef\U0001f1f5B", 6);
   test_emoji (L"A\U0001f600B", 4);
   test_emoji (L"A\u26c4B", 3);
   test_emoji (L"A\u2603\ufe0fB", 4);

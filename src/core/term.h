@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <stdint.h>
+#include "emoji.h"
 
 // SGR attributes
 enum {
@@ -42,7 +43,21 @@ struct TermCell
   term_color_t bg;     // background (TCOLOR_*)
   uint8_t attrs;       // TATTR_*
   uint8_t wide;        // 1 = wide char first cell, 2 = wide char continuation
-  uint16_t selector;   // VS15 or VS16, zero if absent
+  uint16_t sequence;   // Emoji trie ID, or zero for a single code point
+
+  template<class T> int text (T *out) const
+  {
+    if (sequence)
+      return emoji_utf16 (sequence, out);
+    if (ch < 0x10000)
+      {
+        out[0] = T (ch ? ch : ' ');
+        return 1;
+      }
+    out[0] = T (0xd800 + ((ch - 0x10000) >> 10));
+    out[1] = T (0xdc00 + (ch & 1023));
+    return 2;
+  }
 };
 
 class Terminal
@@ -104,7 +119,7 @@ class Terminal
   /* REP (CSI Pn b) が繰り返す「直前に置いた文字」。put_char で更新する。
      0 = まだ何も置いていない (REP は無視)。 */
   uint32_t t_last_char;
-  uint16_t t_last_selector;
+  uint16_t t_last_sequence;
 
   /* Synchronized output (DECSET/DECRST 2026)。kitty/iTerm2 発祥で
      WezTerm/foot/Windows Terminal 等も追随した、フレーム単位の再描画を
@@ -149,7 +164,7 @@ class Terminal
   void clear_region (int r1, int c1, int r2, int c2);
   void scroll_up (int top, int bottom, int n);
   void scroll_down (int top, int bottom, int n);
-  void put_char (uint32_t ucs, uint16_t selector = 0);
+  void put_char (uint32_t ucs, uint16_t sequence = 0);
   void new_line ();
   void carriage_return ();
   void backspace ();

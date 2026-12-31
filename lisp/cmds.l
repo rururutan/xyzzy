@@ -114,10 +114,7 @@
 
 (defun delete-char (&optional (n 1))
   (interactive "*p")
-  (delete-region (point)
-		 (progn
-		   (forward-char n)
-		   (point))))
+  (si:*delete-display-chars n))
 
 (defun delete-backward-char (&optional (n 1))
   (interactive "*p")

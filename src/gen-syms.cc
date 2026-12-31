@@ -1153,6 +1153,7 @@ static symbols sys[] =
   SI_DEFUN3 (terminal-send-key, 2, 0, 0),
   SI_DEFUN3 (terminal-scroll-back, 2, 0, 0),
   SI_DEFUN3 (terminal-scrollback-line, 2, 0, 0),
+  SI_DEFUN3 (*delete-display-chars, 1, 0, 0),
   SI_DEFUN3 (*terminal-feed-for-test, 3, 0, 0),
   SI_DEFUN3 (terminal-activity, 1, 0, 0),
   SI_DEFUN3 (*terminal-activity-for-test, 1, 0, 0),

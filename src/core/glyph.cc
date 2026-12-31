@@ -923,11 +923,12 @@ no_guide:
               else
                 {
                   uint32_t cp = uint32_t (cc);
-                  unsigned next = s < se ? *s : 0;
-                  int w = unicode_cell_width (cp, next);
+                  unsigned id = emoji_match (s - 1, se);
+                  s += emoji_depth (id) - 1;
+                  int w = emoji_width (cp, id);
                   if (w == 2 && g + 1 == ge)
                     break;
-                  g = glyph_display_char (g, cp, next, w, 0, 0);
+                  g = glyph_display_char (g, cp, id, w, 0, 0);
                 }
             }
         }
@@ -1217,8 +1218,18 @@ no_guide:
             }
         }
 
-      Char cc = *p++;
-      point.p_point++;
+      Char cc = *p;
+      DisplayChar ch (cp, p, limit - point.p_point);
+      point.p_point += ch.count ();
+      if (cp != ch.last)
+        {
+          if (psi)
+            cp->update_syntax (*psi);
+          cp = ch.last;
+          pe = cp->c_text + cp->c_used;
+          syntax_state::define_chunk (cp);
+        }
+      p = ch.end;
 
       if (hide && f & GLYPH_HIDDEN)
         {
@@ -1239,8 +1250,6 @@ no_guide:
             }
           else
             {
-              DisplayChar ch (cp, p - 1);
-              p += ch.units - 1;
               int w = ch.width ();
               if (w == 2)
                 {
@@ -1335,8 +1344,6 @@ no_guide:
             }
           else
             {
-              DisplayChar ch (cp, p - 1);
-              p += ch.units - 1;
               int w = ch.width ();
               if (w == 2)
                 {
@@ -1345,7 +1352,7 @@ no_guide:
                       exceed = 1;
                       break;
                     }
-                  g = glyph_display_char (g, ch.cp, ch.next, w, f, wflags);
+                  g = glyph_display_char (g, ch.cp, ch.sequence, w, f, wflags);
                 }
               else if (ch.cp == ' ' && guide_columns
                        && w_top_column + int (g - g0) >= 0
@@ -1355,7 +1362,7 @@ no_guide:
                 g = glyph_indent_guide (g, (f & ~GLYPH_TEXT_MASK) | GLYPH_CTRL,
                                         guide_char);
               else
-                g = glyph_display_char (g, ch.cp, ch.next, w, f, wflags);
+                g = glyph_display_char (g, ch.cp, ch.sequence, w, f, wflags);
             }
 
           if (f & GLYPH_SELECTED

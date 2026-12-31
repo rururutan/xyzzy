@@ -1235,8 +1235,7 @@ Window::terminal_copy_selection (Terminal *term) const
           const TermCell *tc = term->display_cell (r, c);
           if (tc->wide == 2)
             continue;
-          ucs4_t ch = tc->ch ? tc->ch : ' ';
-          if (len + 4 > cap)
+          if (len + emoji_max_units + 1 > cap)
             {
               cap = cap ? cap * 2 : 256;
               wchar_t *nb = (wchar_t *)realloc (buf, cap * sizeof (wchar_t));
@@ -1244,15 +1243,7 @@ Window::terminal_copy_selection (Terminal *term) const
                 { terminal_unlock (); free (buf); return; }
               buf = nb;
             }
-          if (ch < 0x10000)
-            buf[len++] = wchar_t (ch);
-          else
-            {
-              buf[len++] = wchar_t (utf16_ucs4_to_pair_high (ch));
-              buf[len++] = wchar_t (utf16_ucs4_to_pair_low (ch));
-            }
-          if (tc->selector)
-            buf[len++] = wchar_t (tc->selector);
+          len += tc->text (buf + len);
         }
       if (r < r1)
         {

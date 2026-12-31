@@ -1136,6 +1136,7 @@ set(XYZZY_LINK_LIBS
     comctl32
     d2d1
     dwrite
+    windowscodecs
     dwmapi
     uxtheme
     imm32
@@ -1477,7 +1478,15 @@ add_executable(display-test tools/display-test.cc ${CORE_DIR}/eaw.cc
     ${WIN32_DIR}/ui-theme.cc
     ${WIN32_DIR}/display-win32.cc)
 target_include_directories(display-test PRIVATE ${CORE_DIR} ${WIN32_DIR})
-target_link_libraries(display-test PRIVATE d2d1 dwrite dwmapi uxtheme comctl32)
+target_link_libraries(display-test PRIVATE d2d1 dwrite dwmapi uxtheme comctl32 windowscodecs ole32)
+if(CMAKE_RC_COMPILER)
+    foreach(target xyzzy xyzzy-batch display-test)
+        target_sources(${target} PRIVATE ${WIN32_DIR}/emoji-flags.rc)
+    endforeach()
+    set_source_files_properties(${WIN32_DIR}/emoji-flags.rc PROPERTIES
+        OBJECT_DEPENDS "${WIN32_DIR}/emoji-flags.png"
+        INCLUDE_DIRECTORIES "${WIN32_DIR}")
+endif()
 add_test(NAME display-test COMMAND display-test)
 add_test(
     NAME xyzzy-unit-tests
@@ -1508,6 +1517,7 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/etc/ DESTINATION ${XYZZY_ETC_DIR})
 # package (see docs/dev/README.md).
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs/user/ DESTINATION ${XYZZY_DOC_DIR})
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/reference/ DESTINATION ${XYZZY_DOC_DIR}/reference OPTIONAL)
+install(FILES ${CMAKE_SOURCE_DIR}/LICENSE-Twemoji.txt DESTINATION ${XYZZY_DOC_DIR})
 install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/LICENSE-Unicode.txt DESTINATION ${XYZZY_DOC_DIR})
 install(FILES ${CMAKE_SOURCE_DIR}/LEGAL.md DESTINATION ${XYZZY_DOC_DIR} OPTIONAL)
 

@@ -3,7 +3,9 @@
 #include <d2d1.h>
 #include <dwrite.h>
 #include "display-win32.h"
-#include "eaw.h"
+#include "emoji.h"
+#include <wincodec.h>
+
 static bool
 read_dark_mode ()
 {
@@ -52,6 +54,47 @@ struct emoji_renderer
   ID2D1SolidColorBrush *brush = nullptr;
   IDWriteTextFormat *format = nullptr;
   float em = 0;
+  ID2D1Bitmap *flags = nullptr;
+
+  // Decode the embedded 16-column Twemoji sheet once per render target.
+  bool load_flags ()
+  {
+    if (flags)
+      return true;
+    HRSRC res = FindResourceW (nullptr, L"XYZ_EMOJI_FLAGS", MAKEINTRESOURCEW (10));
+    if (!res)
+      return false;
+    BYTE *data = static_cast<BYTE *> (LockResource (LoadResource (nullptr, res)));
+    if (!data)
+      return false;
+    IWICImagingFactory *wic = nullptr;
+    IWICStream *stream = nullptr;
+    IWICBitmapDecoder *decoder = nullptr;
+    IWICBitmapFrameDecode *frame = nullptr;
+    IWICFormatConverter *pixels = nullptr;
+    if (SUCCEEDED (CoCreateInstance (CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                     IID_PPV_ARGS (&wic)))
+        && SUCCEEDED (wic->CreateStream (&stream))
+        && SUCCEEDED (stream->InitializeFromMemory (data, SizeofResource (nullptr, res)))
+        && SUCCEEDED (wic->CreateDecoderFromStream (stream, nullptr, WICDecodeMetadataCacheOnLoad,
+                                                     &decoder))
+        && SUCCEEDED (decoder->GetFrame (0, &frame))
+        && SUCCEEDED (wic->CreateFormatConverter (&pixels))
+        && SUCCEEDED (pixels->Initialize (frame, GUID_WICPixelFormat32bppPBGRA,
+                                         WICBitmapDitherTypeNone, nullptr, 0,
+                                         WICBitmapPaletteTypeCustom)))
+      {
+        D2D1_BITMAP_PROPERTIES props = D2D1::BitmapProperties (
+          D2D1::PixelFormat (DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+        target->CreateBitmapFromWicBitmap (pixels, &props, &flags);
+      }
+    if (pixels) pixels->Release ();
+    if (frame) frame->Release ();
+    if (decoder) decoder->Release ();
+    if (stream) stream->Release ();
+    if (wic) wic->Release ();
+    return flags != nullptr;
+  }
 
   emoji_renderer ()
   {
@@ -62,6 +105,8 @@ struct emoji_renderer
 
   void reset ()
   {
+    if (flags) flags->Release ();
+    flags = nullptr;
     if (brush) brush->Release ();
     if (target) target->Release ();
     brush = nullptr;
@@ -82,7 +127,7 @@ struct emoji_renderer
                          GetBValue (c) / 255.f);
   }
 
-  bool draw (HDC dc, RECT cell, const RECT *clip, const wchar_t *text, int length)
+  bool draw (HDC dc, RECT cell, const RECT *clip, const wchar_t *text, int length, unsigned flag)
   {
     RECT visible = cell;
     if (clip && !IntersectRect (&visible, &cell, clip))
@@ -118,15 +163,21 @@ struct emoji_renderer
         format->SetParagraphAlignment (DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         format->SetWordWrapping (DWRITE_WORD_WRAPPING_NO_WRAP);
       }
+    bool bitmap = flag && load_flags ();
     target->BeginDraw ();
     target->Clear (color (GetBkColor (dc)));
-    // D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT (Windows 8.1+).
-    target->DrawText (text, length, format,
-                      D2D1::RectF (float (cell.left - visible.left),
-                                   float (cell.top - visible.top),
-                                   float (cell.right - visible.left),
-                                   float (cell.bottom - visible.top)),
-                      brush, D2D1_DRAW_TEXT_OPTIONS (4));
+    float left = float (cell.left - visible.left), top = float (cell.top - visible.top);
+    if (bitmap)
+      {
+        float sx = float ((flag - 1) % 16 * 72), sy = float ((flag - 1) / 16 * 72);
+        float x = left + (w - size) / 2, y = top + (h - size) / 2;
+        target->DrawBitmap (flags, D2D1::RectF (x, y, x + size, y + size), 1,
+                            D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                            D2D1::RectF (sx, sy, sx + 72, sy + 72));
+      }
+    else
+      target->DrawText (text, length, format, D2D1::RectF (left, top, left + w, top + h),
+                        brush, D2D1_DRAW_TEXT_OPTIONS (4));
     if (SUCCEEDED (target->EndDraw ()))
       return true;
     reset ();
@@ -156,9 +207,16 @@ draw_cell_text (HDC dc, int x, int y, int ox, int oy, UINT flags,
           cp = 0x10000 + ((cp - 0xd800) << 10) + text[i + 1] - 0xdc00;
           length = 2;
         }
-      unsigned next = i + length < n ? text[i + length] : 0;
-      if (!emoji_cell (cp, next))
-        continue;
+      int end = i + length;
+      while (end < n && !dx[end] && end - i < emoji_max_units)
+        ++end;
+      unsigned id = end > i + length ? emoji_match (text + i, text + end) : 0;
+      if (emoji_text_style (id) || (!id && !emoji_cell (cp)))
+        {
+          i = end - 1;
+          continue;
+        }
+      length = end - i;
       if (!start && (flags & ETO_OPAQUE))
         ExtTextOutW (dc, x, y, flags, clip, L"", 0, nullptr);
       if (i > start)
@@ -166,8 +224,6 @@ draw_cell_text (HDC dc, int x, int y, int ox, int oy, UINT flags,
                      clip, text + start, i - start, dx + start);
       for (; start < i; ++start)
         advance += dx[start];
-      if (next == 0xfe0f && emoji_selector (cp, next))
-        ++length;
       int width = 0;
       for (int j = 0; j < length; ++j)
         width += dx[i + j];
@@ -175,7 +231,7 @@ draw_cell_text (HDC dc, int x, int y, int ox, int oy, UINT flags,
         {
           static emoji_renderer renderer;
           RECT cell = { x + advance, y, x + advance + width, clip->bottom };
-          if (!renderer.draw (dc, cell, clip, text + i, length))
+          if (!renderer.draw (dc, cell, clip, text + i, length, emoji_flag (id)))
             ExtTextOutW (dc, cell.left + ox, y + oy, flags & ~ETO_OPAQUE,
                          clip, text + i, length, dx + i);
         }

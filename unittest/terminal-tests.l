@@ -540,3 +540,8 @@ OSC の終端 BEL を本文側の BEL と二重に数えない。"
   (let ((rows (term-feed 2 4 "abc❄️X")))
     (mapcar (lambda (row) (mapcar (function first) row)) rows))
   => ((97 98 99 0) (#x2744 0 88 0)))
+
+(deftest terminal-emoji-sequences ()
+  (let ((rows (term-feed 2 4 "👩‍💻🇯🇵X")))
+    (mapcar (lambda (row) (mapcar (function first) row)) rows))
+  => ((#x1f469 0 #x1f1ef 0) (88 0 0 0)))

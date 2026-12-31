@@ -697,32 +697,9 @@ Buffer::point_column (const Point &point) const
     {
       DisplayChar ch (p);
       column += ch.columns (column, b_tab_columns);
-      p.p_offset += ch.units;
-      p.p_point++;
-      if (p.p_offset == p.p_chunk->c_used && p.p_chunk->c_next)
-        {
-          p.p_chunk = p.p_chunk->c_next;
-          p.p_offset = 0;
-        }
+      ch.advance (p);
     }
   return column;
-}
-
-static void
-advance_display_char (Chunk *&cp, Point &point, const DisplayChar &ch, point_t limit)
-{
-  point.p_offset += ch.units;
-  point.p_point++;
-  if (point.p_point < limit && ch.has_selector ())
-    {
-      if (point.p_offset == cp->c_used)
-        {
-          cp = cp->c_next;
-          point.p_offset = 0;
-        }
-      point.p_offset++;
-      point.p_point++;
-    }
 }
 
 long
@@ -739,19 +716,13 @@ Buffer::forward_column (Point &point, long ncolumns, long curcol,
       Char c = cp->c_text[point.p_offset];
       if (c == '\n')
         break;
-      DisplayChar ch (cp, cp->c_text + point.p_offset);
+      DisplayChar ch (cp, cp->c_text + point.p_offset, limit - point.p_point);
       int ncol = ch.columns (curcol, b_tab_columns);
       if (!can_exceed && curcol + ncol > ncolumns)
         break;
       curcol += ncol;
-      advance_display_char (cp, point, ch, limit);
-      if (point.p_offset == cp->c_used)
-        {
-          if (!cp->c_next)
-            break;
-          cp = cp->c_next;
-          point.p_offset = 0;
-        }
+      ch.advance (point);
+      cp = point.p_chunk;
     }
   while (curcol < ncolumns);
   point.p_chunk = cp;
@@ -1323,17 +1294,23 @@ Buffer::parse_fold_line (Point &point, long fold_columns,
       if (c == '\n')
         break;
 
-      DisplayChar ch (f.cp, f.p - 1);
-      f.p += ch.units - 1;
+      const Char *start = f.p - 1;
+      Chunk *chunk = f.cp;
+      DisplayChar ch (chunk, start);
+      f.cp = ch.last;
+      f.pe = f.cp->c_text + f.cp->c_used;
+      f.p = ch.end;
       int cl = ch.columns (f.column, b_tab_columns);
       f.column += cl;
       if (f.column >= fold_columns)
         {
           if (f.column > fold_columns && cl == 2 && c != '\t'
-              && f.p - ch.units != f.p0)
-            f.p -= ch.units;
-          else if (ch.has_selector ())
-            hang_char1 (f, Char (ch.next));
+              && start != f.p0)
+            {
+              f.cp = chunk;
+              f.pe = chunk->c_text + chunk->c_used;
+              f.p = start;
+            }
           if (param.mode & (KINSOKU_EOL | KINSOKU_SPC) && hang_char (f, param.mode))
             break;
           if (param.mode & KINSOKU_CHARS)
@@ -1399,10 +1376,14 @@ Buffer::parse_fold_line (Point &point, long max_width, const glyph_width &gw,
       if (c == '\n')
         break;
 
-      DisplayChar ch (f.cp, f.p - 1);
-      f.p += ch.units - 1;
+      const Char *start = f.p - 1;
+      Chunk *chunk = f.cp;
+      DisplayChar ch (chunk, start);
+      f.cp = ch.last;
+      f.pe = f.cp->c_text + f.cp->c_used;
+      f.p = ch.end;
       int cl = ch.columns (f.column, b_tab_columns);
-      if (c == '\t' || ch.units == 2 || ch.has_selector ())
+      if (c == '\t' || ch.cp >= 0x10000 || ch.sequence)
         pixel += get_glyph_width (' ', gw) * cl;
       else if (cl)
         pixel += get_glyph_width (c, gw);
@@ -1410,10 +1391,12 @@ Buffer::parse_fold_line (Point &point, long max_width, const glyph_width &gw,
       if (pixel >= max_width)
         {
           if (pixel > max_width && cl == 2 && c != '\t'
-              && f.p - ch.units != f.p0)
-            f.p -= ch.units;
-          else if (ch.has_selector ())
-            hang_char1 (f, Char (ch.next));
+              && start != f.p0)
+            {
+              f.cp = chunk;
+              f.pe = chunk->c_text + chunk->c_used;
+              f.p = start;
+            }
           if (param.mode & (KINSOKU_EOL | KINSOKU_SPC) && hang_char (f, param.mode))
             break;
           if (param.mode & KINSOKU_WORDWRAP)
@@ -1589,32 +1572,12 @@ Buffer::folded_point_linenum_column (point_t goal, long *columnp) const
 long
 Buffer::folded_point_column_1 (point_t goal, Point &point) const
 {
-  int rest_cp = int (goal - point.p_point);
   long column = 0;
-
-  while (1)
+  while (point.p_point < goal)
     {
-      int tail_cu = point.p_chunk->c_used - point.p_offset;
-      int tail_cp = point.p_chunk->c_nchars
-                    - count_code_points (point.p_chunk->c_text, point.p_offset);
-      int step_cp = min (tail_cp, rest_cp);
-      int step_cu = chunk_forward_cp (point.p_chunk->c_text,
-                                      point.p_chunk->c_used,
-                                      point.p_offset, step_cp) - point.p_offset;
-      const Char *p = point.p_chunk->c_text + point.p_offset;
-      const Char *pe = p + step_cu;
-      while (p < pe)
-        {
-          DisplayChar ch (point.p_chunk, p);
-          column += ch.columns (column, b_tab_columns);
-          p += ch.units;
-        }
-      (void) tail_cu;
-      rest_cp -= step_cp;
-      if (rest_cp <= 0)
-        break;
-      point.p_chunk = point.p_chunk->c_next;
-      point.p_offset = 0;
+      DisplayChar ch (point);
+      column += ch.columns (column, b_tab_columns);
+      ch.advance (point);
     }
   return column;
 }
@@ -1725,19 +1688,13 @@ Buffer::folded_forward_column (Point &point, long ncolumns, long curcol,
   Chunk *cp = point.p_chunk;
   while (point.p_point < limit)
     {
-      DisplayChar ch (cp, cp->c_text + point.p_offset);
+      DisplayChar ch (cp, cp->c_text + point.p_offset, limit - point.p_point);
       long nextcol = curcol + ch.columns (curcol, b_tab_columns);
       if (!can_exceed && nextcol > ncolumns)
         break;
       curcol = nextcol;
-      advance_display_char (cp, point, ch, limit);
-      if (point.p_offset == cp->c_used)
-        {
-          if (!cp->c_next)
-            break;
-          cp = cp->c_next;
-          point.p_offset = 0;
-        }
+      ch.advance (point);
+      cp = point.p_chunk;
       if (curcol >= ncolumns)
         break;
     }
@@ -1914,13 +1871,118 @@ Buffer::folded_goto_column (Point &point, long column, int exceed) const
   return curcol;
 }
 
+// Cursor movement and character deletion use display units. Buffer offsets
+// and region operations continue to address individual code points.
+static void
+previous_point (Point &p)
+{
+  if (!p.p_offset)
+    {
+      p.p_chunk = p.p_chunk->c_prev;
+      p.p_offset = p.p_chunk->c_used;
+    }
+  const Char *text = p.p_chunk->c_text;
+  if (is_low_surrogate (text[--p.p_offset]) && p.p_offset
+      && is_high_surrogate (text[p.p_offset - 1]))
+    --p.p_offset;
+  --p.p_point;
+}
+
+static void
+previous_display_char (Point &p, point_t begin, point_t end)
+{
+  point_t goal = p.p_point;
+  previous_point (p);
+  if (p.ch () < 0x2000)
+    return;
+  Point probe (p);
+  const Char *s = probe.p_chunk->c_text + probe.p_offset;
+  unsigned cp = DisplayChar::read (probe.p_chunk, s);
+  if (cp >= 0x1f1e6 && cp <= 0x1f1ff)
+    {
+      // Adjacent flags can also form valid country codes across a boundary.
+      // Use the same left-to-right pairing as the renderer.
+      while (probe.p_point > begin)
+        {
+          Point prev (probe);
+          previous_point (prev);
+          s = prev.p_chunk->c_text + prev.p_offset;
+          cp = DisplayChar::read (prev.p_chunk, s);
+          if (cp < 0x1f1e6 || cp > 0x1f1ff)
+            break;
+          probe = prev;
+        }
+      while (probe.p_point < goal)
+        {
+          p = probe;
+          DisplayChar (probe.p_chunk, probe.p_chunk->c_text + probe.p_offset,
+                       end - probe.p_point).advance (probe);
+        }
+      return;
+    }
+  while (probe.p_point > begin && goal - probe.p_point < emoji_max_points)
+    {
+      previous_point (probe);
+      DisplayChar ch (probe.p_chunk, probe.p_chunk->c_text + probe.p_offset,
+                      end - probe.p_point);
+      if (probe.p_point + ch.count () >= goal)
+        p = probe;
+      if (ch.cp < 0x2000)
+        break;
+    }
+}
+
+static bool
+move_display_chars (Point &p, const Region &bounds, long steps)
+{
+  while (steps > 0 && p.p_point < bounds.p2)
+    {
+      DisplayChar (p.p_chunk, p.p_chunk->c_text + p.p_offset,
+                   bounds.p2 - p.p_point).advance (p);
+      --steps;
+    }
+  while (steps < 0 && p.p_point > bounds.p1)
+    {
+      previous_display_char (p, bounds.p1, p.p_point);
+      ++steps;
+    }
+  return !steps;
+}
+
 lisp
 Fforward_char (lisp n)
 {
   Window *wp = selected_window ();
   wp->w_disp_flags |= Window::WDF_GOAL_COLUMN;
-  return boole (wp->w_bufp->forward_char (wp->w_point,
-                                          (!n || n == Qnil) ? 1 : fixnum_value (n)));
+  return boole (move_display_chars (wp->w_point, wp->w_bufp->b_contents,
+                                    (!n || n == Qnil) ? 1 : fixnum_value (n)));
+}
+
+lisp
+Fsi_delete_display_chars (lisp n)
+{
+  Window *wp = selected_window ();
+  const Region &bounds = wp->w_bufp->b_contents;
+  long steps = n == Qnil ? 1 : fixnum_value (n);
+  Point start = wp->w_point;
+
+  // A search or goto-char can leave point inside a sequence. Include the
+  // entire containing emoji in the first step, without crossing narrowing.
+  if (steps && start.p_point > bounds.p1 && start.p_point < bounds.p2
+      && start.ch () >= 0x2000)
+    {
+      Point left = start;
+      previous_display_char (left, bounds.p1, bounds.p2);
+      Point right = left;
+      move_display_chars (right, bounds, 1);
+      if (right.p_point > start.p_point)
+        start = steps > 0 ? left : right;
+    }
+  Point finish = start;
+  move_display_chars (finish, bounds, steps);
+  if (steps < 0)
+    swap (start, finish);
+  return Fdelete_region (make_fixnum (start.p_point), make_fixnum (finish.p_point));
 }
 
 lisp
@@ -2712,9 +2774,12 @@ Fcount_column (lisp string, lisp start, lisp lbuffer)
              ? app.default_tab_columns
              : Buffer::coerce_to_buffer (lbuffer)->b_tab_columns);
   for (const ucs4_t *p = xstring_contents (string), *pe = p + xstring_length (string);
-       p < pe; p++)
-    column += *p == '\t' ? tab - column % tab
-                         : unicode_cell_width (*p, p + 1 < pe ? p[1] : 0);
+       p < pe;)
+    {
+      unsigned id = emoji_match (p, pe);
+      column += *p == '\t' ? tab - column % tab : emoji_width (*p, id);
+      p += emoji_depth (id);
+    }
   return make_fixnum (column);
 }
 

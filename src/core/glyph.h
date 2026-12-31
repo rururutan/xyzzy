@@ -2,7 +2,7 @@
 #define _glyph_h_
 
 #include "font.h"
-#include "eaw.h"
+#include "emoji.h"
 
 // Glyph calculation functions (core/glyph.cc)
 // Buffer content → glyph_data conversion, platform-independent.
@@ -12,23 +12,19 @@
 // 表示幅 2 (wide)、glyph_sbchar は幅 1/0 (narrow / combining) を期待する。
 glyph_t *glyph_dbchar (glyph_t *g, uint32_t cp, int f, int flags);
 glyph_t *glyph_sbchar (glyph_t *g, uint32_t cp, int f, int flags);
-// Bits 53-54 preserve VS15/VS16 without changing the base code point.
-inline unsigned
-glyph_selector (glyph_t g)
-{
-  unsigned vs = unsigned ((g >> 53) & 3);
-  return vs ? 0xfe0d + vs : 0;
-}
-
 inline glyph_t *
-glyph_display_char (glyph_t *g, unsigned cp, unsigned next, int w, int f, int flags)
+glyph_display_char (glyph_t *g, unsigned cp, unsigned sequence, int w, int f, int flags)
 {
   if (!w)
     return g;
   glyph_t *end = w == 2 ? glyph_dbchar (g, cp, f, flags)
                         : glyph_sbchar (g, cp, f, flags);
-  if (emoji_selector (cp, next))
-    *g |= glyph_t (next - 0xfe0d) << 53;
+#ifdef _WIN32
+  // Use the reserved shape-reference range for immutable emoji IDs.
+  if (sequence)
+    *g = (*g & ~MAKE_GLYPH_CP (GLYPH_CP_VALUE_MASK))
+         | MAKE_GLYPH_CP (GLYPH_SHAPE_REF_MIN + sequence);
+#endif
   return end;
 }
 

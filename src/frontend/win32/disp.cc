@@ -385,13 +385,23 @@ paint_build_wchars (const glyph_t *g, const glyph_t *ge,
       if (c & GLYPH_JUNK)
         continue;
       uint32_t cp = GLYPH_CP (c);
-      unsigned vs = glyph_selector (c);
-      if (n + (cp >= 0x10000 ? 2 : 1) + !!vs > cap)
-        break;
       int width = (int) glyph_width (c);
       if (width == 0)
         width = 1;  /* combining (将来) は base に併合; 単独なら 1 cell 想定 */
       int advance = width * cellw;
+      if (cp >= GLYPH_SHAPE_REF_MIN)
+        {
+          wchar_t text[emoji_max_units];
+          int len = emoji_utf16 (cp - GLYPH_SHAPE_REF_MIN, text);
+          if (n + len > cap)
+            break;
+          for (int i = 0; i < len; i++)
+            {
+              wbuf[n] = text[i];
+              wpad[n++] = i ? 0 : advance;
+            }
+          continue;
+        }
       if (cp < 0x10000u)
         {
           wbuf[n] = (wchar_t) cp;
@@ -415,11 +425,6 @@ paint_build_wchars (const glyph_t *g, const glyph_t *ge,
           wpad[n]   = advance - half;
           n++;
         }
-      if (vs)
-        {
-          wbuf[n] = wchar_t (vs);
-          wpad[n++] = 0;
-        }
     }
   return n;
 }
@@ -435,8 +440,8 @@ paint_chars (HDC hdc, int x, int y, int flags, const RECT &r,
   const FontObject &f = app.text_font.font (font_idx);
   HGDIOBJ of = SelectObject (hdc, HFONT (f.font_handle ()));
 
-  wchar_t wbuf[1024];
-  INT wpad[1024];
+  wchar_t wbuf[4096];
+  INT wpad[4096];
   int n = paint_build_wchars (g, ge, wbuf, wpad,
                               app.text_font.cell ().cx, numberof (wbuf));
   /* n=0 でも ETO_OPAQUE があれば BG fill のため空文字列で呼ぶ。これを
@@ -471,8 +476,8 @@ Win32Painter::draw_text (int x, int y, const glyph_t *g, const glyph_t *ge,
   else
     omode = SetBkMode (p_hdc, TRANSPARENT);
 
-  wchar_t wbuf[1024];
-  INT wpad[1024];
+  wchar_t wbuf[4096];
+  INT wpad[4096];
   int n = paint_build_wchars (g, ge, wbuf, wpad, app.text_font.cell ().cx, numberof (wbuf));
   /* n=0 でも opaque なら BG fill のため空文字列で呼ぶ (paint_chars と同じ)。 */
   draw_cell_text (p_hdc, x, y, f.offset ().x, f.offset ().y,
@@ -522,8 +527,8 @@ Win32Painter::text_width (const glyph_t *g, const glyph_t *ge, int charset)
 {
   const FontObject &f = app.text_font.font (charset);
   HGDIOBJ of = SelectObject (p_hdc, HFONT (f.font_handle ()));
-  wchar_t wbuf[1024];
-  INT wpad[1024];
+  wchar_t wbuf[4096];
+  INT wpad[4096];
   int n = paint_build_wchars (g, ge, wbuf, wpad, app.text_font.cell ().cx, numberof (wbuf));
   SIZE sz;
   GetTextExtentPoint32W (p_hdc, wbuf, n, &sz);
@@ -1692,11 +1697,12 @@ Window::paint_minibuffer_message (lisp string)
           else
             {
               uint32_t cp = uint32_t (cc);
-              unsigned next = p < pe ? *p : 0;
-              int w = unicode_cell_width (cp, next);
+              unsigned id = emoji_match (p - 1, pe);
+              p += emoji_depth (id) - 1;
+              int w = emoji_width (cp, id);
               if (w == 2 && g + 1 == ge)
                 break;
-              g = glyph_display_char (g, cp, next, w, 0, 0);
+              g = glyph_display_char (g, cp, id, w, 0, 0);
             }
         }
 
@@ -2575,7 +2581,7 @@ Window::paint_terminal (Painter &painter, Terminal *term, int force)
       TermCell *shadow_row = (w_term_shadow
                               ? w_term_shadow + size_t (r) * w_term_shadow_cols
                               : 0);
-      TermCell rowbuf[1024];
+      TermCell rowbuf[4096];
       int rown = int (w_ch_max.cx) < int (numberof (rowbuf))
                  ? int (w_ch_max.cx) : int (numberof (rowbuf));
       for (int c = 0; c < rown; c++)
@@ -2587,7 +2593,7 @@ Window::paint_terminal (Painter &painter, Terminal *term, int force)
               rowbuf[c].bg = TCOLOR_DEFAULT;
               rowbuf[c].attrs = 0;
               rowbuf[c].wide = 0;
-              rowbuf[c].selector = 0;
+              rowbuf[c].sequence = 0;
             }
           else
             rowbuf[c] = *term->display_cell (r, c);
@@ -2633,24 +2639,9 @@ Window::paint_terminal (Painter &painter, Terminal *term, int force)
 
           int cw = (tc->wide == 1) ? 2 : 1;
 
-          /* TermCell::ch は code point。GDI に渡すのは UTF-16 なので、
-             BMP 外は surrogate pair の 2 単位にする。 */
           ucs4_t ich = tc->ch;
-          wchar_t wc[3];
-          int wcl = 1;
-          if (ich == 0 || ich == ' ')
-            wc[0] = L' ';
-          else if (ich < 0x10000)
-            wc[0] = wchar_t (ich);
-          else
-            {
-              wc[0] = wchar_t (utf16_ucs4_to_pair_high (ich));
-              wc[1] = wchar_t (utf16_ucs4_to_pair_low (ich));
-              wcl = 2;
-            }
-
-          if (tc->selector)
-            wc[wcl++] = wchar_t (tc->selector);
+          wchar_t wc[emoji_max_units];
+          int wcl = tc->text (wc);
           int role = pick_terminal_font (hdc, ich, tc->wide == 1);
           int px = c * cellw + cellw / 2;
 

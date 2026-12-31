@@ -659,6 +659,7 @@
 (si::defun-builtin terminal-send-key (process key))
 (si::defun-builtin terminal-scroll-back (process delta))
 (si::defun-builtin terminal-scrollback-line (process index))
+(si::defun-builtin *delete-display-chars (n))
 (si::defun-builtin *terminal-feed-for-test (rows cols string))
 (si::defun-builtin terminal-activity (process))
 (si::defun-builtin *terminal-activity-for-test (string))

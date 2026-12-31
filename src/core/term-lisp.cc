@@ -71,7 +71,7 @@ Fsi_terminal_screen_line (lisp process, lisp lrow)
     FErange_error (lrow);
 
   int cols = term->cols ();
-  Char buf[1024];
+  Char buf[1024 * emoji_max_units];
   int len = 0;
 
   // Find last non-empty cell
@@ -85,23 +85,11 @@ Fsi_terminal_screen_line (lisp process, lisp lrow)
         { last = c; break; }
     }
 
-  /* TermCell::ch は code point、buf は UTF-16 なので BMP 外は
-     surrogate pair に展開する。表示指定を含めて最大 3 単位。 */
-  for (int c = 0; c <= last && len < (int)(sizeof buf / sizeof buf[0]) - 3; c++)
+  for (int c = 0; c <= last && len + emoji_max_units <= int (numberof (buf)); c++)
     {
       const TermCell *tc = term->cell_at (row, c);
-      if (tc->wide == 2)
-        continue;
-      ucs4_t ch = tc->ch ? tc->ch : ' ';
-      if (ch < 0x10000)
-        buf[len++] = Char (ch);
-      else
-        {
-          buf[len++] = utf16_ucs4_to_pair_high (ch);
-          buf[len++] = utf16_ucs4_to_pair_low (ch);
-        }
-      if (tc->selector)
-        buf[len++] = Char (tc->selector);
+      if (tc->wide != 2)
+        len += tc->text (buf + len);
     }
 
   return make_string (buf, len);
@@ -232,7 +220,7 @@ Fsi_terminal_scrollback_line (lisp process, lisp lindex)
     return Qnil;
 
   int cols = term->cols ();
-  Char buf[1024];
+  Char buf[1024 * emoji_max_units];
   int len = 0;
   int last = -1;
   for (int c = cols - 1; c >= 0; c--)
@@ -240,22 +228,9 @@ Fsi_terminal_scrollback_line (lisp process, lisp lindex)
       if (line[c].ch != 0 && line[c].ch != ' ')
         { last = c; break; }
     }
-  /* 上と同じ理由で surrogate pair に展開する。 */
-  for (int c = 0; c <= last && len < (int)(sizeof buf / sizeof buf[0]) - 3; c++)
-    {
-      if (line[c].wide == 2)
-        continue;
-      ucs4_t ch = line[c].ch ? line[c].ch : ' ';
-      if (ch < 0x10000)
-        buf[len++] = Char (ch);
-      else
-        {
-          buf[len++] = utf16_ucs4_to_pair_high (ch);
-          buf[len++] = utf16_ucs4_to_pair_low (ch);
-        }
-      if (line[c].selector)
-        buf[len++] = Char (line[c].selector);
-    }
+  for (int c = 0; c <= last && len + emoji_max_units <= int (numberof (buf)); c++)
+    if (line[c].wide != 2)
+      len += line[c].text (buf + len);
   return make_string (buf, len);
 }
 

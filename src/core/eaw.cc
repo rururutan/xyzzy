@@ -63,3 +63,46 @@ unicode_width (unsigned cp)
 {
   return unicode_cell_width (cp, 0);
 }
+
+#include "emoji.h"
+
+struct EmojiNode
+{
+  unsigned cp;
+  unsigned short parent, first, count;
+  unsigned char depth, complete;
+  unsigned short flag;
+};
+#include "emoji-data.h"
+
+unsigned
+emoji_step (unsigned id, unsigned cp)
+{
+  const EmojiNode &node = emoji_nodes[id];
+  unsigned lo = node.first, hi = lo + node.count;
+  while (lo < hi)
+    {
+      unsigned mid = (lo + hi) / 2;
+      if (cp < emoji_nodes[mid].cp)
+        hi = mid;
+      else if (cp > emoji_nodes[mid].cp)
+        lo = mid + 1;
+      else
+        return mid;
+    }
+  return 0;
+}
+
+unsigned emoji_depth (unsigned id) { return id ? emoji_nodes[id].depth : 1; }
+unsigned emoji_flag (unsigned id) { return emoji_nodes[id].flag; }
+bool emoji_complete (unsigned id) { return emoji_nodes[id].complete != 0; }
+bool emoji_text_style (unsigned id) { return emoji_nodes[id].cp == 0xfe0e; }
+
+int
+emoji_unpack (unsigned id, unsigned *points)
+{
+  int count = emoji_nodes[id].depth;
+  for (int i = count; i > 0; id = emoji_nodes[id].parent)
+    points[--i] = emoji_nodes[id].cp;
+  return count;
+}

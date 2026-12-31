@@ -21,14 +21,14 @@
 void
 Terminal::clear_cell (TermCell *c)
 {
-  c->ch = 0; c->fg = t_fg; c->bg = t_bg; c->attrs = 0; c->wide = 0; c->selector = 0;
+  c->ch = 0; c->fg = t_fg; c->bg = t_bg; c->attrs = 0; c->wide = 0; c->sequence = 0;
 }
 
 void
 Terminal::clear_cell_default (TermCell *c)
 {
   c->ch = 0; c->fg = TCOLOR_DEFAULT; c->bg = TCOLOR_DEFAULT;
-  c->attrs = 0; c->wide = 0; c->selector = 0;
+  c->attrs = 0; c->wide = 0; c->sequence = 0;
 }
 
 Terminal::Terminal (int rows, int cols)
@@ -41,7 +41,7 @@ Terminal::Terminal (int rows, int cols)
       t_alt_active (0), t_cursor_visible (1),
       t_app_cursor_keys (0), t_origin_mode (0),
       t_wraparound (1), t_insert_mode (0), t_pending_wrap (0),
-      t_last_char (0), t_last_selector (0),
+      t_last_char (0), t_last_sequence (0),
       t_sync_update (0), t_sync_update_since (),
       t_scrollback (0), t_scrollback_cols (cols),
       t_scrollback_count (0), t_scrollback_head (0),
@@ -270,7 +270,7 @@ Terminal::ensure_cursor_bounds ()
 // ============================================================
 
 void
-Terminal::put_char (uint32_t ucs, uint16_t selector)
+Terminal::put_char (uint32_t ucs, uint16_t sequence)
 {
   if (ucs == 0)
     return;
@@ -295,21 +295,22 @@ Terminal::put_char (uint32_t ucs, uint16_t selector)
      wcwidth を使って 1 桁で数えるので、罫線 (U+2500-259F)、幾何図形
      (●○■ U+25A0-25FF)、矢印 (↓→ U+2190-21FF) が出るたびに 1 桁ずつ
      ずれていき、表やサイドバーが崩れる。 */
-  int width = unicode_cell_width (ich, selector, 0);
-  if (!width)
+  // Extend the previous cell before handling a pending wrap. A ZWJ or
+  // tag prefix must survive until the next chunk of terminal output.
+  int col = t_cur_col - !t_pending_wrap;
+  if (col > 0 && cell (t_cur_row, col)->wide == 2)
+    col--;
+  TermCell *base = col >= 0 ? cell (t_cur_row, col) : nullptr;
+  unsigned joined = 0;
+  if (!sequence && base && ich >= 0x200d)
     {
-      // A selector may arrive in a later read, even after a pending wrap.
-      if (ich != 0xfe0e && ich != 0xfe0f)
-        return;
-      int col = t_cur_col - !t_pending_wrap;
-      if (col > 0 && cell (t_cur_row, col)->wide == 2)
-        col--;
-      if (col < 0)
-        return;
-      TermCell *base = cell (t_cur_row, col);
-      if (base->selector || !emoji_selector (base->ch, ich))
-        return;
-      if (!base->wide && unicode_cell_width (base->ch, ich, 0) == 2)
+      unsigned node = base->sequence ? base->sequence : emoji_start (base->ch);
+      if (node)
+        joined = emoji_step (node, ich);
+    }
+  if (joined)
+    {
+      if (!base->wide && emoji_width (base->ch, joined, 0) == 2)
         {
           if (t_cols < 2 || (col + 1 == t_cols && !t_wraparound))
             return;
@@ -333,13 +334,16 @@ Terminal::put_char (uint32_t ucs, uint16_t selector)
           t_pending_wrap = col + 2 == t_cols;
           t_cur_col = col + 2 - t_pending_wrap;
         }
-      base->selector = uint16_t (ich);
+      base->sequence = uint16_t (joined);
       t_last_char = base->ch;
-      t_last_selector = base->selector;
+      t_last_sequence = base->sequence;
       t_dirty = 1;
       return;
     }
 
+  int width = emoji_width (ich, sequence, 0);
+  if (!width)
+    return;
   if (t_pending_wrap && t_wraparound)
     {
       t_cur_col = 0;
@@ -369,7 +373,7 @@ Terminal::put_char (uint32_t ucs, uint16_t selector)
 
   TermCell *c = cell (t_cur_row, t_cur_col);
   c->ch = ich;
-  c->selector = selector;
+  c->sequence = sequence;
   c->fg = t_fg;
   c->bg = t_bg;
   c->attrs = t_attrs;
@@ -383,7 +387,7 @@ Terminal::put_char (uint32_t ucs, uint16_t selector)
       c2->bg = t_bg;
       c2->attrs = t_attrs;
       c2->wide = 2;
-      c2->selector = 0;
+      c2->sequence = 0;
     }
 
   t_cur_col += width;
@@ -394,7 +398,7 @@ Terminal::put_char (uint32_t ucs, uint16_t selector)
     }
 
   t_last_char = ich;
-  t_last_selector = selector;
+  t_last_sequence = sequence;
   t_dirty = 1;
 }
 
@@ -703,7 +707,7 @@ Terminal::handle_csi (int final_ch)
       if (p0 < 1) p0 = 1;
       if (t_last_char)
         for (int i = 0; i < p0; i++)
-          put_char (t_last_char, t_last_selector);
+          put_char (t_last_char, t_last_sequence);
       break;
 
     case 'S': // SU
@@ -1357,7 +1361,7 @@ Terminal::sync_to_buffer (Buffer *bp, Window *wp)
 
   bp->erase ();
 
-  Char linebuf[1024];
+  Char linebuf[1024 * emoji_max_units];
   for (int r = 0; r < t_rows; r++)
     {
       int last = -1;
@@ -1371,23 +1375,12 @@ Terminal::sync_to_buffer (Buffer *bp, Window *wp)
         }
 
       int len = 0;
-      /* buffer 本文は UTF-16 code unit 列なので、BMP 外の code point は
-         surrogate pair に展開する。表示指定と改行を含めて最大 4 単位。 */
-      for (int c = 0; c <= last && len < (int)numberof (linebuf) - 3; c++)
+      for (int c = 0; c <= last && len + emoji_max_units < int (numberof (linebuf)); c++)
         {
           TermCell *tc = cell (r, c);
           if (tc->wide == 2)
             continue;
-          ucs4_t ch = tc->ch ? tc->ch : ' ';
-          if (ch < 0x10000)
-            linebuf[len++] = Char (ch);
-          else
-            {
-              linebuf[len++] = utf16_ucs4_to_pair_high (ch);
-              linebuf[len++] = utf16_ucs4_to_pair_low (ch);
-            }
-          if (tc->selector)
-            linebuf[len++] = Char (tc->selector);
+          len += tc->text (linebuf + len);
         }
 
       if (r < t_rows - 1)
@@ -1419,7 +1412,7 @@ Terminal::sync_to_buffer (Buffer *bp, Window *wp)
           for (int c = 0; c <= last; c++)
             {
               if (cell (r, c)->wide != 2)
-                line_len += 1 + !!cell (r, c)->selector;
+                line_len += emoji_depth (cell (r, c)->sequence);
             }
           pos += line_len + 1;
         }
@@ -1427,7 +1420,7 @@ Terminal::sync_to_buffer (Buffer *bp, Window *wp)
       for (int c = 0; c < t_cur_col && c < t_cols; c++)
         {
           if (cell (t_cur_row, c)->wide != 2)
-            col_pos += 1 + !!cell (t_cur_row, c)->selector;
+            col_pos += emoji_depth (cell (t_cur_row, c)->sequence);
         }
       pos += col_pos;
 
@@ -1613,7 +1606,7 @@ Terminal::feed (const u_char *data, int len)
                   {
                     TermCell *tc = cell (r, c);
                     tc->ch = 'E'; tc->fg = 0; tc->bg = 0;
-                    tc->attrs = 0; tc->wide = 0; tc->selector = 0;
+                    tc->attrs = 0; tc->wide = 0; tc->sequence = 0;
                   }
               t_dirty = 1;
             }

@@ -14,15 +14,15 @@
 
 #include "stdafx.h"
 #include "ed.h"
-#include "eaw.h"
+#include "emoji.h"
 #include "minibuffer-message.h"
 
 static int
-message_char_width (ucs4_t cc, ucs4_t next)
+message_char_width (ucs4_t cc, unsigned id)
 {
   if (cc < ' ' || cc == CC_DEL)
     return 2;                   // ^X の形で 2 桁
-  return unicode_cell_width (cc, next);
+  return emoji_width (cc, id);
 }
 
 int
@@ -57,7 +57,8 @@ minibuffer_message_layout (lisp string, int columns, int maxrows,
           continue;
         }
 
-      int w = message_char_width (p[i], i + 1 < len ? p[i + 1] : 0);
+      unsigned id = emoji_match (p + i, p + len);
+      int w = message_char_width (p[i], id);
       if (x + w > columns && i > start)
         {
           rows[nrows].p1 = start;
@@ -69,6 +70,7 @@ minibuffer_message_layout (lisp string, int columns, int maxrows,
           x = 0;
         }
       x += w;
+      i += emoji_depth (id) - 1;
     }
 
   // 最後の行。中身が無ければ足さない (幅ぴったりで終わった場合に空行を
