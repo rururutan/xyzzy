@@ -44,15 +44,20 @@ FKWin::FKWin ()
   if (i == numberof (fk_divinfo))
     fk_nbuttons = 12;
 
+  reload_metrics ();
+  update_vkey (1);
+}
+
+void
+FKWin::reload_metrics ()
+{
   TEXTMETRIC tm;
   HDC hdc = GetDC (0);
   HGDIOBJ ofont = SelectObject (hdc, win32_sysdep.ui_font ());
   GetTextMetrics (hdc, &tm);
-  fk_height = tm.tmHeight + 10;
+  fk_height = win32_sysdep.bars.function_height (tm.tmHeight);
   SelectObject (hdc, ofont);
   ReleaseDC (0, hdc);
-
-  update_vkey (1);
 }
 
 void
@@ -60,7 +65,7 @@ FKWin::get_button_rect (int n, RECT &r) const
 {
   r.left = fk_offset[n];
   r.right = r.left + fk_btn.cx;
-  r.top = 2;
+  r.top = win32_sysdep.bars.px (2);
   r.bottom = r.top + fk_btn.cy;
 }
 
@@ -68,10 +73,11 @@ void
 FKWin::paint_text (HDC hdc, int n, const RECT &br, int offset) const
 {
   RECT r;
-  r.left = br.left + 1 + offset;
-  r.right = br.right - 2 + offset;
-  r.top = br.top + 1 + offset;
-  r.bottom = br.bottom - 2 + offset;
+  const BarMetrics &metrics = win32_sysdep.bars;
+  r.left = br.left + metrics.px (1) + offset;
+  r.right = br.right - metrics.px (2) + offset;
+  r.top = br.top + metrics.px (1) + offset;
+  r.bottom = br.bottom - metrics.px (2) + offset;
 
   int ofg = SetTextColor (hdc, win32_sysdep.btn_text);
   int obg = SetBkColor (hdc, win32_sysdep.btn_face);
@@ -166,15 +172,15 @@ FKWin::OnSize (int cx, int cy)
     if (fk_nbuttons == fk_divinfo[i].nbuttons)
       break;
   int ndiv = fk_divinfo[i].ndiv - 1;
-#define SPC 1
+  const int gap = win32_sysdep.bars.px (1);
 
-  fk_btn.cx = (cx - 2 - ndiv * 3) / fk_nbuttons - SPC;
-  fk_btn.cy = cy - 4;
+  fk_btn.cx = (cx - 2 * gap - ndiv * win32_sysdep.bars.px (3)) / fk_nbuttons - gap;
+  fk_btn.cy = cy - 2 * win32_sysdep.bars.px (2);
 
-  fk_offset[0] = 1;
+  fk_offset[0] = gap;
   for (i = 1; i < fk_nbuttons; i++)
-    fk_offset[i] = 1 + (fk_btn.cx + SPC) * i;
-  int rest = fk_sz.cx - (fk_btn.cx + SPC) * fk_nbuttons - SPC;
+    fk_offset[i] = gap + (fk_btn.cx + gap) * i;
+  int rest = fk_sz.cx - (fk_btn.cx + gap) * fk_nbuttons - gap;
 
   if (ndiv > 0)
     {

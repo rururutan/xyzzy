@@ -112,6 +112,8 @@ ModelineParam::~ModelineParam ()
 void
 ModelineParam::init (HFONT hf)
 {
+  if (m_hfont && m_hfont != HFONT (GetStockObject (SYSTEM_FONT)))
+    DeleteObject (m_hfont);
   if (!hf)
     m_hfont = HFONT (GetStockObject (SYSTEM_FONT));
   else

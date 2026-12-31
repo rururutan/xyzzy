@@ -200,6 +200,13 @@ test_toolbar ()
   const int changes[] = {144, 192, 120, 96};
   for (int dpi : changes)
     {
+      // Two 16x15 cells, rescaled from the original on every monitor change.
+      HIMAGELIST list = scale_list_images (strip, 16, dpi, RGB (0, 0, 255));
+      int cx, cy;
+      assert (list && ImageList_GetImageCount (list) == 2);
+      assert (ImageList_GetIconSize (list, &cx, &cy));
+      assert (cx == MulDiv (16, dpi, 96) && cy == MulDiv (15, dpi, 96));
+      ImageList_Destroy (list);
       assert (resize_toolbar (bar, strip, dpi, RGB (192, 192, 192), images));
       RECT r;
       assert (SendMessageW (bar, TB_GETITEMRECT, 0, LPARAM (&r)));
@@ -251,6 +258,8 @@ test_bar_dpi ()
   for (int dpi : changes)
     {
       BarMetrics metrics (dpi);
+      assert (metrics.function_height (20) == 20 + MulDiv (10, dpi, 96));
+      assert (metrics.popup_height () == MulDiv (200, dpi, 96));
       assert (metrics.tab_height () == MulDiv (22, dpi, 96));
       assert (metrics.ruler_height () == MulDiv (13, dpi, 96));
       for (int angle = 0; angle <= 2700; angle += 900)
@@ -310,6 +319,11 @@ test_filer_dpi ()
   for (int dpi : changes)
     {
       metrics = FilerMetrics (dpi);
+      HIMAGELIST images = ImageList_Create (metrics.px (16), metrics.px (14),
+                                            ILC_COLOR24 | ILC_MASK, 9, 1);
+      assert (images);
+      HIMAGELIST previous = ListView_SetImageList (list, images, LVSIL_SMALL);
+      if (previous) assert (ImageList_Destroy (previous));
       HFONT font = metrics.create_font ();
       assert (font);
       metrics.apply_list_font (list, font);
@@ -322,6 +336,8 @@ test_filer_dpi ()
       assert (ListView_GetItemRect (list, 0, &r, LVIR_BOUNDS));
       assert (r.bottom - r.top == metrics.row_height (list));
       assert (r.bottom - r.top >= MulDiv (21, dpi, 96));
+      assert (ListView_GetItemRect (list, 0, &r, LVIR_ICON));
+      assert (r.right - r.left >= metrics.px (16));
       if (old) DeleteObject (old);
       old = font;
     }

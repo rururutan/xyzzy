@@ -4,12 +4,10 @@
 #include "gdi-utils.h"
 #include "ChooseFont.h"
 #include "display-win32.h"
+#include "toolbar-dpi.h"
 
 ChooseFontP::ChooseFontP ()
 {
-  cf_hil = ImageList_LoadBitmap (app.hinst,
-                                MAKEINTRESOURCE (IDB_TT),
-                                18, 1, RGB (0, 0, 255));
 }
 
 ChooseFontP::~ChooseFontP ()
@@ -354,13 +352,21 @@ ChooseFontP::draw_font_list (HWND, DRAWITEMSTRUCT *dis)
       SIZE size;
       GetTextExtentPoint32W (dis->hDC, L"0", 1, &size);
 
+      int dpi = window_dpi (dis->hwndItem);
+      if (dpi != cf_icon_dpi)
+        {
+          HIMAGELIST images = load_list_images (app.hinst, IDB_TT, 18, dpi, RGB (0, 0, 255));
+          if (cf_hil) ImageList_Destroy (cf_hil);
+          cf_hil = images;
+          cf_icon_dpi = dpi;
+        }
       int wl = wcslen (wb);
-      ExtTextOutW (dis->hDC, r.left + 18, (r.top + r.bottom - size.cy) / 2,
+      ExtTextOutW (dis->hDC, r.left + MulDiv (18, dpi, 96), (r.top + r.bottom - size.cy) / 2,
                    ETO_OPAQUE, &r, wb, wl, 0);
 
-      if (dis->itemData & TRUETYPE_FONTTYPE)
+      if (cf_hil && (dis->itemData & TRUETYPE_FONTTYPE))
         ImageList_Draw (cf_hil, 0, dis->hDC,
-                        r.left, (r.top + r.bottom - 12) / 2, ILD_TRANSPARENT);
+                        r.left, (r.top + r.bottom - MulDiv (12, dpi, 96)) / 2, ILD_TRANSPARENT);
     }
 
   if (dis->itemState & ODS_FOCUS)
@@ -457,7 +463,16 @@ ChooseFontP::draw_sample (HWND hwnd, DRAWITEMSTRUCT *dis)
     cp = ci.ciACP;
 
   HFONT hf = HFONT (SendMessage (dis->hwndItem, WM_GETFONT, 0, 0));
-  HGDIOBJ of = SelectObject (dis->hDC, hf);
+  // Font settings use the editor DPI. Only scale the point-size preview.
+  int dpi = window_dpi (dis->hwndItem);
+  HFONT preview = 0;
+  LOGFONTW lf;
+  if (!cf_param.fs_size_pixel && dpi != cf_dpi && GetObjectW (hf, sizeof lf, &lf))
+    {
+      lf.lfHeight = display_height (lf.lfHeight, cf_dpi, dpi, false);
+      preview = CreateFontIndirectW (&lf);
+    }
+  HGDIOBJ of = SelectObject (dis->hDC, preview ? preview : hf);
   bool dark = editor_dark_mode ();
   COLORREF ofg = SetTextColor (dis->hDC, sample_color (cf_fg, cf_bg, dark));
   COLORREF obg = SetBkColor (dis->hDC, sample_color (cf_bg, cf_bg, dark));
@@ -486,6 +501,7 @@ ChooseFontP::draw_sample (HWND hwnd, DRAWITEMSTRUCT *dis)
   SetTextColor (dis->hDC, ofg);
   SetBkColor (dis->hDC, obg);
   SelectObject (dis->hDC, of);
+  if (preview) DeleteObject (preview);
 
   paint_button_on (dis->hDC, r);
 }

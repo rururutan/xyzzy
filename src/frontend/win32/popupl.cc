@@ -8,9 +8,7 @@ static WNDPROC org_wndproc;
 static ATOM popup_list_atom;
 static HWND hwnd_popup;
 
-#define LIST_MAXW 800L
-#define LIST_MINW 64L
-#define LIST_MAXH 200L
+static HFONT list_font;
 
 static void
 substitute_key (HWND hwnd, WPARAM &wparam, LPARAM lparam)
@@ -107,6 +105,9 @@ wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
       return 0;
 
     case WM_DESTROY:
+      SendMessage (hwnd, WM_SETFONT, 0, FALSE);
+      if (list_font) DeleteObject (list_font);
+      list_font = 0;
       hwnd_popup = 0;
       break;
 
@@ -160,11 +161,14 @@ Fpopup_list (lisp list, lisp callback, lisp lpoint)
                                WS_POPUP | WS_VSCROLL, 0, 0, 0, 0,
                                get_toplevel_window (), 0, app.hinst, 0);
 
-  HFONT hf = win32_sysdep.ui_font ();
+  if (!hwnd_popup)
+    return Qnil;
+  const BarMetrics &metrics = win32_sysdep.bars;
+  HFONT hf = list_font = metrics.create_font (0, false);
   SendMessage (hwnd_popup, WM_SETFONT, WPARAM (hf), 1);
 
   SIZE sz;
-  sz.cx = LIST_MINW;
+  sz.cx = metrics.px (64);
   sz.cy = 0;
 
   HDC hdc = GetDC (hwnd_popup);
@@ -186,11 +190,11 @@ Fpopup_list (lisp list, lisp callback, lisp lpoint)
   SelectObject (hdc, of);
   ReleaseDC (hwnd_popup, hdc);
 
-  if (sz.cx > LIST_MAXW)
-    sz.cx = LIST_MAXW;
-  if (sz.cy > LIST_MAXH)
+  if (sz.cx > metrics.px (800))
+    sz.cx = metrics.px (800);
+  if (sz.cy > metrics.popup_height ())
     {
-      sz.cy = LIST_MAXH;
+      sz.cy = metrics.popup_height ();
       sz.cx += sysdep.vscroll;
     }
   sz.cx += sysdep.edge.cx;
@@ -210,7 +214,7 @@ Fpopup_list (lisp list, lisp callback, lisp lpoint)
 
   if (pos.y + app.text_font.cell ().cy + sz.cy <= wk.bottom)
     pos.y += app.text_font.cell ().cy;
-  else if (wk.bottom - (pos.y + app.text_font.cell ().cy) > LIST_MAXH / 2)
+  else if (wk.bottom - (pos.y + app.text_font.cell ().cy) > metrics.popup_height () / 2)
     {
       pos.y += app.text_font.cell ().cy;
       sz.cy = wk.bottom - pos.y;

@@ -20,7 +20,8 @@ struct Win32Sysdep : public Sysdep
   COLORREF window;
 
   BarMetrics bars;
-  void update_ruler (int);
+  void update_metrics (int);
+  HFONT status_font = nullptr;
   HFONT hfont_ruler;
   SIZE ruler_ext;
 
@@ -28,7 +29,6 @@ private:
   HFONT hfont_ui;
   HFONT hfont_ui90;
   HFONT hfont_ui270;
-  static HFONT create_ui_font (int);
 
 public:
   HFONT ui_font ();

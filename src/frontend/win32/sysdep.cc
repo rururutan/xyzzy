@@ -39,7 +39,6 @@ Sysdep::Sysdep ()
   comctl32_version = get_dll_version ("comctl32.dll");
   shell32_version = get_dll_version ("shell32.dll");
 
-  load_settings ();
   load_cursors ();
   hcur_current = hcur_arrow;
 }
@@ -51,16 +50,21 @@ Win32Sysdep::Win32Sysdep ()
   hfont_ui270 = 0;
 
   hfont_ruler = 0;
-  update_ruler (96);
+  update_metrics (96);
   load_colors ();
 }
 
 void
-Win32Sysdep::update_ruler (int dpi)
+Win32Sysdep::update_metrics (int dpi)
 {
   if (hfont_ruler && bars.dpi == dpi)
     return;
+  if (hfont_ui) DeleteObject (hfont_ui);
+  if (hfont_ui90) DeleteObject (hfont_ui90);
+  if (hfont_ui270) DeleteObject (hfont_ui270);
+  hfont_ui = hfont_ui90 = hfont_ui270 = 0;
   bars = BarMetrics (dpi);
+  load_settings ();
   HFONT next = bars.create_font (0, true);
   if (!next)
     return;
@@ -80,6 +84,7 @@ Sysdep::~Sysdep ()
 
 Win32Sysdep::~Win32Sysdep ()
 {
+  if (status_font) DeleteObject (status_font);
   if (hfont_ui)
     DeleteObject (hfont_ui);
   if (hfont_ui90)
@@ -209,22 +214,10 @@ Sysdep::init_process_type ()
 }
 
 HFONT
-Win32Sysdep::create_ui_font (int e)
-{
-  LOGFONTW lf;
-  memset (&lf, 0, sizeof lf);
-  lf.lfHeight = 12;
-  lf.lfCharSet = SHIFTJIS_CHARSET;
-  lf.lfEscapement = e;
-  wcscpy (lf.lfFaceName, L"Yu Gothic UI");
-  return CreateFontIndirectW (&lf);
-}
-
-HFONT
 Win32Sysdep::ui_font ()
 {
   if (!hfont_ui)
-    hfont_ui = create_ui_font (0);
+    hfont_ui = bars.create_font (0, false);
   return hfont_ui;
 }
 
@@ -232,7 +225,7 @@ HFONT
 Win32Sysdep::ui_font90 ()
 {
   if (!hfont_ui90)
-    hfont_ui90 = create_ui_font (900);
+    hfont_ui90 = bars.create_font (900, false);
   return hfont_ui90;
 }
 
@@ -240,7 +233,7 @@ HFONT
 Win32Sysdep::ui_font270 ()
 {
   if (!hfont_ui270)
-    hfont_ui270 = create_ui_font (2700);
+    hfont_ui270 = bars.create_font (2700, false);
   return hfont_ui270;
 }
 
@@ -261,19 +254,26 @@ Win32Sysdep::load_colors ()
 void
 Sysdep::load_settings ()
 {
-  border.cx = GetSystemMetrics (SM_CXBORDER);
-  border.cy = GetSystemMetrics (SM_CYBORDER);
+  typedef int (WINAPI *metric_fn) (int, UINT);
+  static metric_fn get_metric = (metric_fn)GetProcAddress (GetModuleHandleW (L"user32.dll"),
+                                                          "GetSystemMetricsForDpi");
+  auto metric = [] (int id) {
+    int dpi = win32_sysdep.bars.dpi;
+    return dpi && get_metric ? get_metric (id, dpi) : GetSystemMetrics (id);
+  };
+  border.cx = metric (SM_CXBORDER);
+  border.cy = metric (SM_CYBORDER);
 
   dblclk.cx = GetSystemMetrics (SM_CXDOUBLECLK);
   dblclk.cy = GetSystemMetrics (SM_CYDOUBLECLK);
 
-  vscroll = GetSystemMetrics (SM_CXVSCROLL);
-  hscroll = GetSystemMetrics (SM_CYHSCROLL);
+  vscroll = metric (SM_CXVSCROLL);
+  hscroll = metric (SM_CYHSCROLL);
 
   if (Win4p ())
     {
-      edge.cx = GetSystemMetrics (SM_CXEDGE) * 2;
-      edge.cy = GetSystemMetrics (SM_CYEDGE) * 2;
+      edge.cx = metric (SM_CXEDGE) * 2;
+      edge.cy = metric (SM_CYEDGE) * 2;
     }
   else
     {

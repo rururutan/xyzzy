@@ -2,6 +2,23 @@
 #include "xcolor.h"
 
 inline int
+window_dpi (HWND hwnd)
+{
+  typedef UINT (WINAPI *dpi_fn) (HWND);
+  static dpi_fn fn = (dpi_fn)GetProcAddress (GetModuleHandleW (L"user32.dll"),
+                                             "GetDpiForWindow");
+  if (fn)
+    {
+      UINT dpi = fn (hwnd);
+      if (dpi) return dpi;
+    }
+  HDC dc = GetDC (hwnd);
+  int dpi = GetDeviceCaps (dc, LOGPIXELSY);
+  ReleaseDC (hwnd, dc);
+  return dpi > 0 ? dpi : 96;
+}
+
+inline int
 display_height (int height, int from, int to, bool pixel)
 {
   return pixel || !from || !to ? height : MulDiv (height, to, from);

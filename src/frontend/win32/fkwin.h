@@ -53,6 +53,7 @@ protected:
 
 public:
   FKWin ();
+  void reload_metrics ();
   void refresh_button (int) const;
   void set_hwnd (HWND hwnd) {fk_hwnd = hwnd;};
   HWND hwnd () const {return fk_hwnd;}

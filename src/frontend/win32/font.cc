@@ -24,7 +24,7 @@ update_editor_dpi (int dpi)
   if (!dpi || dpi == monitor_dpi)
     return;
   monitor_dpi = dpi;
-  win32_sysdep.update_ruler (dpi);
+  win32_sysdep.update_metrics (dpi);
   if (!reference_dpi || !app.active_frame.windows)
     return;
   if (reference_font.fs_size_pixel)

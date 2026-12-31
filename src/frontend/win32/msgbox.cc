@@ -62,7 +62,9 @@ XMessageBox::calc_text_rect (RECT &r) const
   HDC hdc = GetDC (hwnd);
   HGDIOBJ of = SelectObject (hdc, hfont);
   memset (&r, 0, sizeof r);
-  r.right = GetSystemMetrics (SM_CXSCREEN) * 3 / 4;
+  RECT work;
+  monitor.get_workarea_from_window (get_toplevel_window (), &work);
+  r.right = (work.right - work.left) * 3 / 4;
   int mlen = Char_strlen (msg);
   wchar_t *wmsg = CHAR_TO_WIDE (msg, mlen);
   DrawTextW (hdc, wmsg, -1, &r,

@@ -11,6 +11,7 @@
 #include "font-win32.h"
 #include "Filer.h"
 #include "filer-metrics.h"
+#include "toolbar-dpi.h"
 
 #ifndef WM_DPICHANGED
 #define WM_DPICHANGED 0x02E0
@@ -106,6 +107,13 @@ void
 FilerView::apply_font (HFONT font, int dpi)
 {
   FilerMetrics metrics (dpi);
+  // This local strip also reserves the correct width for shared shell icons.
+  HIMAGELIST images = load_list_images (app.hinst, IDB_FILESEL, 16, dpi, RGB (0, 0, 255));
+  if (images)
+    {
+      HIMAGELIST old = ListView_SetImageList (fv_hwnd, images, LVSIL_SMALL);
+      if (old) ImageList_Destroy (old);
+    }
   metrics.apply_list_font (fv_hwnd, font);
   for (int i = 0; i < NHEADER_COLUMNS; ++i)
     ListView_SetColumnWidth (fv_hwnd, i, metrics.px (fv_columns[i]));
@@ -438,28 +446,18 @@ FilerView::init_view (HWND hwnd, HWND hwnd_mask, HWND hwnd_marks,
   remember_columns (96);
   fv_regular_file_index = -(filer_data::ICON_REGULAR_FILE + 1);
   fv_directory_index = -(filer_data::ICON_DIRECTORY + 1);
-  if (!fv_retrieve_icon)
+  if (fv_retrieve_icon)
     {
-      HIMAGELIST hil = ImageList_LoadBitmap (app.hinst,
-                                             MAKEINTRESOURCE (IDB_FILESEL),
-                                             16, 1, RGB (0, 0, 255));
-      ListView_SetImageList (fv_hwnd, hil, LVSIL_SMALL);
-    }
-  else
-    {
-      SHFILEINFOA fi;
-      int flags = (SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES
-                   | (filer_font.size ().cy >= 32 ? SHGFI_LARGEICON : SHGFI_SMALLICON));
-      HIMAGELIST hil =
-        HIMAGELIST (SHGetFileInfoA ("", 0, &fi, sizeof fi, flags));
-      fv_regular_file_index = fi.iIcon;
-      if (SHGetFileInfoA ("", FILE_ATTRIBUTE_DIRECTORY, &fi, sizeof fi, flags))
-        fv_directory_index = fi.iIcon;
-      ListView_SetImageList (fv_hwnd, hil, LVSIL_SMALL);
-      hil = ImageList_LoadBitmap (app.hinst,
-                                  MAKEINTRESOURCE (IDB_FILESEL),
-                                  16, 1, RGB (0, 0, 255));
-      ListView_SetSubImageList (fv_hwnd, hil, 0);
+      SHFILEINFOA fi = {};
+      int flags = SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES | SHGFI_SMALLICON;
+      HIMAGELIST hil = HIMAGELIST (SHGetFileInfoA ("", 0, &fi, sizeof fi, flags));
+      if (hil)
+        {
+          fv_regular_file_index = fi.iIcon;
+          if (SHGetFileInfoA ("", FILE_ATTRIBUTE_DIRECTORY, &fi, sizeof fi, flags))
+            fv_directory_index = fi.iIcon;
+          ListView_SetSubImageList (fv_hwnd, hil, 1);
+        }
     }
 
   DWORD style = (DWORD)GetWindowLongPtr (fv_hwnd, GWL_STYLE);
@@ -467,9 +465,6 @@ FilerView::init_view (HWND hwnd, HWND hwnd_mask, HWND hwnd_marks,
     style &= ~LVS_SINGLESEL;
   else
     style |= LVS_SINGLESEL;
-
-  if (fv_retrieve_icon)
-    style |= LVS_SHAREIMAGELISTS;
 
   SetWindowLongPtr (fv_hwnd, GWL_STYLE, style);
 
@@ -1445,8 +1440,7 @@ FilerView::thread_main ()
 
           SHFILEINFOW fi;
           if (!SHGetFileInfoW (path, attr, &fi, sizeof fi,
-                               (SHGFI_ICON | SHGFI_OVERLAYINDEX
-                                | ((filer_font.size ().cy >= 32 ? SHGFI_LARGEICON : SHGFI_SMALLICON)))))
+                               SHGFI_ICON | SHGFI_OVERLAYINDEX | SHGFI_SMALLICON))
             continue;
 
           DestroyIcon (fi.hIcon);
@@ -1654,7 +1648,7 @@ Filer::save_geometry_p (int &posp, int &sizep) const
 void
 Filer::update_fonts ()
 {
-  FilerMetrics metrics (FilerMetrics::window_dpi (id_hwnd));
+  FilerMetrics metrics (window_dpi (id_hwnd));
   HFONT ui = metrics.create_font ();
   if (!ui)
     return;

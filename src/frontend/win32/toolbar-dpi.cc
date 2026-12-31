@@ -3,12 +3,12 @@
 #include "toolbar-dpi.h"
 
 static HIMAGELIST
-scaled_images (HBITMAP strip, int w, int h, COLORREF mask)
+scaled_images (HBITMAP strip, int w, int h, COLORREF mask, int sw, int sh)
 {
   BITMAP bm;
-  if (!GetObjectW (strip, sizeof bm, &bm) || bm.bmWidth < 16 || bm.bmHeight < 15)
+  if (!GetObjectW (strip, sizeof bm, &bm) || bm.bmWidth < sw || bm.bmHeight < sh)
     return nullptr;
-  int count = bm.bmWidth / 16;
+  int count = bm.bmWidth / sw;
   HDC screen = GetDC (nullptr);
   HDC src = CreateCompatibleDC (screen), dst = CreateCompatibleDC (screen);
   HBITMAP scaled = CreateCompatibleBitmap (screen, w * count, h);
@@ -22,7 +22,7 @@ scaled_images (HBITMAP strip, int w, int h, COLORREF mask)
       SetStretchBltMode (dst, COLORONCOLOR);
       int i = 0;
       for (; i < count; ++i)
-        if (!StretchBlt (dst, i * w, 0, w, h, src, i * 16, 0, 16, 15, SRCCOPY))
+        if (!StretchBlt (dst, i * w, 0, w, h, src, i * sw, 0, sw, sh, SRCCOPY))
           break;
       SelectObject (src, original);
       SelectObject (dst, previous);
@@ -42,12 +42,33 @@ scaled_images (HBITMAP strip, int w, int h, COLORREF mask)
   return result;
 }
 
+HIMAGELIST
+scale_list_images (HBITMAP strip, int cell, int dpi, COLORREF mask)
+{
+  BITMAP bm;
+  if (cell <= 0 || !GetObjectW (strip, sizeof bm, &bm))
+    return nullptr;
+  return scaled_images (strip, MulDiv (cell, dpi, 96), MulDiv (bm.bmHeight, dpi, 96),
+                        mask, cell, bm.bmHeight);
+}
+
+HIMAGELIST
+load_list_images (HINSTANCE instance, int id, int cell, int dpi, COLORREF mask)
+{
+  HBITMAP strip = LoadBitmapW (instance, MAKEINTRESOURCEW (id));
+  if (!strip)
+    return nullptr;
+  HIMAGELIST images = scale_list_images (strip, cell, dpi, mask);
+  DeleteObject (strip);
+  return images;
+}
+
 bool
 resize_toolbar (HWND bar, HBITMAP strip, int dpi, COLORREF mask, HIMAGELIST &images)
 {
   int w = MulDiv (16, dpi, 96), h = MulDiv (15, dpi, 96);
   int bw = MulDiv (23, dpi, 96), bh = MulDiv (22, dpi, 96);
-  HIMAGELIST next = scaled_images (strip, w, h, mask);
+  HIMAGELIST next = scaled_images (strip, w, h, mask, 16, 15);
   if (!next)
     return false;
 

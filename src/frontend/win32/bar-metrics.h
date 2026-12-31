@@ -8,6 +8,8 @@ struct BarMetrics
   explicit BarMetrics (int value = 96) : dpi (value > 0 ? value : 96) {}
   int px (int logical) const {return MulDiv (logical, dpi, 96);}
   int logical (int pixels) const {return MulDiv (pixels, 96, dpi);}
+  int function_height (int text) const {return text + px (10);}
+  int popup_height () const {return px (200);}
   int tab_height () const {return px (22);}
   int ruler_height () const {return px (13);}
 

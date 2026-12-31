@@ -2,17 +2,17 @@
 #include "display-win32.h"
 #include "ed.h"
 #include "monitor.h"
+#include "win32sysdep.h"
 
 static wchar_t *popup_text;
 static RECT popup_rect;
 static HWND hwnd_popup;
-static HFONT hfont_popup;
 static int f_popup_visible;
 static int f_continue;
 static int f_first_time;
 
-#define XPAD 2
-#define YPAD 1
+#define XPAD win32_sysdep.bars.px (2)
+#define YPAD win32_sysdep.bars.px (1)
 
 #define TEXTCOLOR (!sysdep.Win4p () ? RGB (0, 0, 128) : display_color (XCOLORREF (0, COLOR_INFOTEXT), editor_dark_mode ()))
 #define BACKCOLOR (!sysdep.Win4p () ? RGB (255, 255, 0) : display_color (XCOLORREF (0, COLOR_INFOBK), editor_dark_mode ()))
@@ -55,17 +55,18 @@ set_text (const wchar_t *text, const RECT &pos)
 {
   RECT scr;
   monitor.get_workarea_from_rect (&pos, &scr);
-  scr.left += 16;
-  scr.top += 16;
-  scr.right -= 16;
-  scr.bottom -= 16;
+  int margin = win32_sysdep.bars.px (16);
+  scr.left += margin;
+  scr.top += margin;
+  scr.right -= margin;
+  scr.bottom -= margin;
 
   popup_text = (wchar_t *)text;
 
   RECT r[4];
 
   HDC hdc = GetDC (hwnd_popup);
-  HGDIOBJ of = SelectObject (hdc, hfont_popup);
+  HGDIOBJ of = SelectObject (hdc, win32_sysdep.status_font);
   calc_rect (hdc, scr, r[0], 1, 3);
   calc_rect (hdc, scr, r[1], 1, 2);
   calc_rect (hdc, scr, r[2], 3, 4);
@@ -120,7 +121,7 @@ dopaint (HDC hdc)
   if (!popup_text)
     return;
 
-  HGDIOBJ of = SelectObject (hdc, hfont_popup);
+  HGDIOBJ of = SelectObject (hdc, win32_sysdep.status_font);
   SetTextColor (hdc, TEXTCOLOR);
   SetBkColor (hdc, BACKCOLOR);
   DrawTextW (hdc, popup_text, -1, &popup_rect,
@@ -170,11 +171,6 @@ wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
       hwnd_popup = 0;
       if (popup_text)
         xfree (popup_text);
-      if (hfont_popup)
-        {
-          DeleteObject (hfont_popup);
-          hfont_popup = 0;
-        }
       return 0;
     }
   return DefWindowProc (hwnd, msg, wparam, lparam);
@@ -213,21 +209,6 @@ create_popup ()
   if (!hwnd_popup)
     return 0;
 
-  if (!hfont_popup)
-    {
-      NONCLIENTMETRICS cm;
-      cm.cbSize = sizeof cm;
-      if (!SystemParametersInfo (SPI_GETNONCLIENTMETRICS, 0, &cm, 0))
-        {
-          HDC hdc = GetDC (hwnd_popup);
-          memset (&cm.lfStatusFont, 0, sizeof cm.lfStatusFont);
-          cm.lfStatusFont.lfHeight = MulDiv (9, GetDeviceCaps (hdc, LOGPIXELSY), 72);
-          cm.lfStatusFont.lfCharSet = SHIFTJIS_CHARSET;
-          wcscpy (cm.lfStatusFont.lfFaceName, L"Yu Gothic UI");
-          ReleaseDC (hwnd_popup, hdc);
-        }
-      hfont_popup = CreateFontIndirect (&cm.lfStatusFont);
-    }
 
   return 1;
 }

@@ -6,19 +6,6 @@ struct FilerMetrics
   int dpi;
   explicit FilerMetrics (int value) : dpi (value > 0 ? value : 96) {}
 
-  static int window_dpi (HWND hwnd)
-  {
-    typedef UINT (WINAPI *dpi_fn) (HWND);
-    static dpi_fn fn = (dpi_fn)GetProcAddress (GetModuleHandleW (L"user32.dll"),
-                                               "GetDpiForWindow");
-    if (fn)
-      return fn (hwnd);
-    HDC dc = GetDC (hwnd);
-    int value = GetDeviceCaps (dc, LOGPIXELSY);
-    ReleaseDC (hwnd, dc);
-    return value;
-  }
-
   int px (int value) const { return MulDiv (value, dpi, 96); }
 
   HFONT create_font () const

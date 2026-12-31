@@ -9,6 +9,11 @@
 #include "xstrlist.h"
 #include "version.h"
 #include "monitor.h"
+#include "toolbar-dpi.h"
+
+#ifndef WM_DPICHANGED_AFTERPARENT
+#define WM_DPICHANGED_AFTERPARENT 0x02E3
+#endif
 
 void
 set_window_icon (HWND hwnd)
@@ -76,9 +81,10 @@ save_list_column_width (HWND list, int ncolumns, const char *entry, const char *
 
   int *v = (int *)alloca (sizeof *v * ncolumns);
   int good = 0;
+  int dpi = window_dpi (list);
   for (int i = 0; i < ncolumns; i++)
     {
-      v[i] = ListView_GetColumnWidth (list, i);
+      v[i] = MulDiv (ListView_GetColumnWidth (list, i), 96, dpi);
       if (v[i] > 0)
         good = 1;
     }
@@ -104,6 +110,38 @@ set_list_chars (HWND hwnd)
   set_list_char (hwnd, LVMC_PAGEDOWN, Vstd_control_next_char);
 }
 
+// Keep persisted buffer widths in 96 DPI units. Only the local image list
+// is replaced, so selection, sorting and the current scroll position survive.
+static void
+scale_selector (HWND list, bool buffers, int from, int dpi)
+{
+  HIMAGELIST images = buffers
+    ? load_list_images (app.hinst, IDB_BUFSEL, 17, dpi, RGB (255, 255, 255))
+    : load_list_images (app.hinst, IDB_FILESEL, 16, dpi, RGB (0, 0, 255));
+  if (images)
+    {
+      HIMAGELIST old = ListView_SetImageList (list, images, LVSIL_SMALL);
+      if (old) ImageList_Destroy (old);
+    }
+  if (from != dpi)
+    for (int i = 0; i < (buffers ? 4 : 2); ++i)
+      ListView_SetColumnWidth (list, i, MulDiv (ListView_GetColumnWidth (list, i), dpi, from));
+}
+
+static LRESULT CALLBACK
+selector_proc (HWND list, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR previous)
+{
+  if (msg == WM_DPICHANGED_AFTERPARENT)
+    {
+      int dpi = window_dpi (list);
+      scale_selector (list, id == IDB_BUFSEL, int (previous), dpi);
+      SetWindowSubclass (list, selector_proc, id, dpi);
+    }
+  if (msg == WM_NCDESTROY)
+    RemoveWindowSubclass (list, selector_proc, id);
+  return DefSubclassProc (list, msg, wp, lp);
+}
+
 static inline void
 buffer_list_init_column (HWND list)
 {
@@ -112,10 +150,9 @@ buffer_list_init_column (HWND list)
   init_list_column (list, 4, width, fmts, IDS_SELECT_BUFFER1,
                     cfgBufferSelector, cfgColumn);
 
-  HIMAGELIST hil = ImageList_LoadBitmap (app.hinst,
-                                         MAKEINTRESOURCE (IDB_BUFSEL),
-                                         17, 1, RGB (255, 255, 255));
-  ListView_SetImageList (list, hil, LVSIL_SMALL);
+  int dpi = window_dpi (list);
+  scale_selector (list, true, 96, dpi);
+  SetWindowSubclass (list, selector_proc, IDB_BUFSEL, dpi);
 }
 
 static inline void
@@ -1432,10 +1469,9 @@ DriveDialog::setup_list (HWND hwnd)
       SendMessageW (hwnd, LVM_INSERTCOLUMNW, i, (LPARAM)&lvc);
     }
 
-  HIMAGELIST hil = ImageList_LoadBitmap (app.hinst,
-                                         MAKEINTRESOURCE (IDB_FILESEL),
-                                         16, 1, RGB (0, 0, 255));
-  ListView_SetImageList (hwnd, hil, LVSIL_SMALL);
+  int dpi = window_dpi (hwnd);
+  scale_selector (hwnd, false, dpi, dpi);
+  SetWindowSubclass (hwnd, selector_proc, IDB_FILESEL, dpi);
 }
 
 void
@@ -1491,7 +1527,7 @@ DriveDialog::insert_drives (HWND hwnd)
   SelectObject (hdc, of);
   ReleaseDC (hwnd, hdc);
 
-  ListView_SetColumnWidth (hwnd, 0, dd_maxw * 2 + 20);
+  ListView_SetColumnWidth (hwnd, 0, dd_maxw * 2 + MulDiv (20, window_dpi (hwnd), 96));
 
   ListView_SetItemState (hwnd, cur, LVIS_SELECTED | LVIS_FOCUSED, UINT (-1));
   ListView_EnsureVisible (hwnd, cur, 0);
@@ -1525,7 +1561,7 @@ DriveDialog::insert_volnames ()
     }
 
   if (maxw)
-    ListView_SetColumnWidth (hwnd, 1, maxw + dd_maxw + 20);
+    ListView_SetColumnWidth (hwnd, 1, maxw + dd_maxw + MulDiv (20, window_dpi (hwnd), 96));
 
   SelectObject (hdc, of);
   ReleaseDC (hwnd, hdc);

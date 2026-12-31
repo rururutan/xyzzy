@@ -96,6 +96,7 @@ struct listview_item_data: public item_data
   int sort_mark_dir;
   int path_ellipse_indices;
   HIMAGELIST hil_sub;
+  bool shared_shell_icons;
   u_char up_char;
   u_char down_char;
   u_char def_char;
@@ -300,7 +301,13 @@ listview_draw_item (UINT id, DRAWITEMSTRUCT *dis)
 
   int index = lvi.iImage;
   HIMAGELIST hil;
-  if (index < 0 && data->hil_sub)
+  bool shell = data->shared_shell_icons && index >= 0;
+  if (data->shared_shell_icons)
+    {
+      hil = shell ? data->hil_sub : ListView_GetImageList (hwnd, LVSIL_SMALL);
+      if (!shell) index = -1 - index;
+    }
+  else if (index < 0 && data->hil_sub)
     {
       hil = data->hil_sub;
       index = -1 - index;
@@ -312,7 +319,16 @@ listview_draw_item (UINT id, DRAWITEMSTRUCT *dis)
       RECT r;
       ListView_GetItemRect (hwnd, dis->itemID, &r, LVIR_ICON);
       int cx, cy;
-      ImageList_GetIconSize (hil, &cx, &cy);
+      if (shell)
+        {
+          // The shell owns the source list. The local strip defines the DPI slot.
+          HIMAGELIST local = ListView_GetImageList (hwnd, LVSIL_SMALL);
+          if (!local || !ImageList_GetIconSize (local, &cx, &cy))
+            return 1;
+          cy = cx;
+        }
+      else
+        ImageList_GetIconSize (hil, &cx, &cy);
       if (cy < r.bottom - r.top)
         {
           HBRUSH hbr = CreateSolidBrush (data->textbkcolor);
@@ -348,8 +364,24 @@ listview_draw_item (UINT id, DRAWITEMSTRUCT *dis)
           flags |= ILD_BLEND50;
         }
       int top = r.top + ((r.bottom - r.top) / 2) - (cy / 2);
-      ImageList_DrawEx (hil, index, hdc, r.left, top, 0, 0,
-                        bg, fg, flags);
+      if (shell)
+        {
+          IMAGELISTDRAWPARAMS draw = {};
+          draw.cbSize = sizeof draw;
+          draw.himl = hil;
+          draw.i = index;
+          draw.hdcDst = hdc;
+          draw.x = r.left;
+          draw.y = top;
+          draw.cx = cx;
+          draw.cy = cy;
+          draw.rgbBk = bg;
+          draw.rgbFg = fg;
+          draw.fStyle = flags | ILD_SCALE;
+          ImageList_DrawIndirect (&draw);
+        }
+      else
+        ImageList_DrawEx (hil, index, hdc, r.left, top, 0, 0, bg, fg, flags);
     }
 
   SIZE dots;
@@ -1086,6 +1118,7 @@ ListViewExProc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         data->itick = 0;
         data->pseudo_enable = 1;
         data->hil_sub = 0;
+        data->shared_shell_icons = false;
         data->up_char = 'P' - '@';
         data->down_char = 'N' - '@';
         data->def_char = 'M' - '@';
@@ -1099,7 +1132,7 @@ ListViewExProc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
     case WM_NCDESTROY:
       {
         listview_item_data *data = get_listview_item_data (hwnd);
-        if (data && data->hil_sub)
+        if (data && data->hil_sub && !data->shared_shell_icons)
           ImageList_Destroy (data->hil_sub);
         if (data->f_in_notify)
           data->f_deleted = 1;
@@ -1317,6 +1350,7 @@ ListViewExProc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         listview_item_data *data = get_listview_item_data (hwnd);
         HIMAGELIST h = data->hil_sub;
         data->hil_sub = HIMAGELIST (lparam);
+        data->shared_shell_icons = wparam != 0;
         return LPARAM (h);
       }
 

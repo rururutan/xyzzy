@@ -598,6 +598,24 @@ refresh_theme (HWND hwnd, bool initial)
     }
 }
 
+static void
+update_status_font (int dpi)
+{
+  typedef BOOL (WINAPI *spi_fn) (UINT, UINT, PVOID, UINT, UINT);
+  static spi_fn spi = (spi_fn)GetProcAddress (GetModuleHandleW (L"user32.dll"),
+                                             "SystemParametersInfoForDpi");
+  NONCLIENTMETRICSW cm = {};
+  cm.cbSize = sizeof cm;
+  HFONT font = spi && spi (SPI_GETNONCLIENTMETRICS, sizeof cm, &cm, 0, dpi)
+    ? CreateFontIndirectW (&cm.lfStatusFont) : BarMetrics (dpi).create_font (0, false);
+  if (!font)
+    return;
+  SendMessage (g_app_hwnd_sw, WM_SETFONT, WPARAM (font), FALSE);
+  HFONT previous = win32_sysdep.status_font;
+  win32_sysdep.status_font = font;
+  if (previous) DeleteObject (previous);
+}
+
 LRESULT CALLBACK
 toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
@@ -617,6 +635,8 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
       if (!g_app_hwnd_sw)
         return -1;
 
+      update_editor_dpi (window_dpi (hwnd));
+      update_status_font (win32_sysdep.bars.dpi);
       g_stat_area.init (g_app_hwnd_sw);
       g_status_window_hwnd = g_app_hwnd_sw;
       app.status_window.restore ();
@@ -648,13 +668,6 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
       g_frame.init (hwnd, g_active_frame_hwnd);
       refresh_theme (hwnd, true);
-      {
-        typedef UINT (WINAPI *dpi_fn) (HWND);
-        dpi_fn get_dpi = (dpi_fn) GetProcAddress (GetModuleHandleW (L"user32.dll"),
-                                                 "GetDpiForWindow");
-        if (get_dpi)
-          update_editor_dpi (get_dpi (hwnd));
-      }
       app.user_timer.init (hwnd);
 
       DragAcceptFiles (hwnd, 1);
@@ -731,7 +744,12 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
     case WM_DPICHANGED:
       {
-        update_editor_dpi (HIWORD (wparam));
+        int dpi = HIWORD (wparam);
+        update_status_font (dpi);
+        app.modeline_param.init (win32_sysdep.status_font);
+        update_editor_dpi (dpi);
+        app.active_frame.fnkey->reload_metrics ();
+        g_stat_area.reload_settings ();
         g_frame.reload_settings (false);
         const RECT &r = *(const RECT *)lparam;
         SetWindowPos (hwnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top,
@@ -782,7 +800,9 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         RECT or, nr;
         GetClientRect (g_app_hwnd_sw, &or);
         SendMessage (g_app_hwnd_sw, msg, wparam, lparam);
+        update_status_font (win32_sysdep.bars.dpi);
         GetClientRect (g_app_hwnd_sw, &nr);
+        app.modeline_param.init (win32_sysdep.status_font);
         g_stat_area.reload_settings ();
         if (or.bottom != nr.bottom)
           {

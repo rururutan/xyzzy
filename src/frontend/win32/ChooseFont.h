@@ -5,7 +5,8 @@ class ChooseFontP
 {
 protected:
   int cf_dpi;
-  HIMAGELIST cf_hil;
+  int cf_icon_dpi = 0;
+  HIMAGELIST cf_hil = nullptr;
 
 public:
   FontSetParam cf_param;
