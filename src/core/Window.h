@@ -618,6 +618,7 @@ struct Window
   void discard_invalid_region (const PAINTSTRUCT &, RECT &);
 
   int alloc_glyph_rep ();
+  COLORREF textprop_color (int, bool) const;
   COLORREF glyph_forecolor (glyph_t) const;
   COLORREF glyph_backcolor (glyph_t) const;
 
@@ -690,9 +691,7 @@ Window::glyph_forecolor (glyph_t c) const
 {
   u_int y = c & ((GLYPH_TEXTPROP_NCOLORS - 1) << GLYPH_TEXTPROP_FG_SHIFT_BITS);
   return (c & GLYPH_TEXTPROP_FG_BIT
-          ? w_textprop_forecolor[(c & ((GLYPH_TEXTPROP_NCOLORS - 1)
-                                       << GLYPH_TEXTPROP_FG_SHIFT_BITS))
-                                 >> GLYPH_TEXTPROP_FG_SHIFT_BITS]
+          ? textprop_color (y >> GLYPH_TEXTPROP_FG_SHIFT_BITS, false)
           : w_colors[forecolor_indexes[(c & GLYPH_FOREGROUND_MASK)
                                        >> GLYPH_COLOR_SHIFT_BITS]]);
 }
@@ -708,7 +707,7 @@ Window::glyph_backcolor (glyph_t c) const
       return w_colors[backcolor_indexes[(c & GLYPH_FOREGROUND_MASK)
                                         >> GLYPH_COLOR_SHIFT_BITS]];
     }
-  return w_textprop_backcolor[y >> GLYPH_TEXTPROP_BG_SHIFT_BITS];
+  return textprop_color (y >> GLYPH_TEXTPROP_BG_SHIFT_BITS, true);
 }
 
 struct WindowConfiguration

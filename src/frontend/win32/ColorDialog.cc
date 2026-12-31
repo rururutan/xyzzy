@@ -41,7 +41,7 @@ paint_color_list (DRAWITEMSTRUCT *dis, const wchar_t *string, COLORREF color)
   if (dis->itemState & ODS_FOCUS)
     DrawFocusRect (dis->hDC, &r);
   SetBkColor (dis->hDC, obg);
-  SetBkColor (dis->hDC, ofg);
+  SetTextColor (dis->hDC, ofg);
 }
 
 class SelectColor

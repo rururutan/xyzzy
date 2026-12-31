@@ -26,6 +26,18 @@ extern Terminal *buffer_terminal (const Buffer *bp);
 extern void terminal_lock ();
 extern void terminal_unlock ();
 
+// Resolve per buffer at paint time. The saved and Lisp-visible palettes must
+// survive switching the system theme and may be shared by different buffers.
+COLORREF
+Window::textprop_color (int index, bool background) const
+{
+  COLORREF color = background ? w_textprop_backcolor[index] : w_textprop_forecolor[index];
+  const XCOLORREF *colors = w_bufp && w_bufp->b_colors_enable
+    ? w_bufp->b_colors : default_xcolors;
+  bool dark = editor_dark_mode () && colors[WCOLOR_BACK].syscolor_index () == COLOR_WINDOW;
+  return attribute_color (index, color, background, dark);
+}
+
 class color_caret
 {
 public:

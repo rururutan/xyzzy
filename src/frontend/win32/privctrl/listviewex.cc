@@ -220,25 +220,36 @@ paint_item_text (HWND hwnd, HDC hdc, int item, int subitem, int fmt,
                      data->path_ellipse_indices & (1 << subitem));
 }
 
+static COLORREF
+list_color (int index)
+{
+  return display_color (XCOLORREF (0, index), editor_dark_mode ());
+}
+
 static void
 paint_colors (const listview_item_data *data, int enabled, int selected,
               int hilited, COLORREF &fg, COLORREF &bg)
 {
-  if (!enabled)
+  if (hilited && editor_dark_mode ())
+    {
+      fg = data->highlight_text_color;
+      bg = data->highlight_color;
+    }
+  else if (!enabled)
     {
       if (hilited)
         {
           fg = data->textbkcolor;
-          bg = GetSysColor (COLOR_BTNFACE);
+          bg = list_color (COLOR_BTNFACE);
         }
       else if (selected)
         {
           fg = data->textbkcolor;
-          bg = GetSysColor (COLOR_GRAYTEXT);
+          bg = list_color (COLOR_GRAYTEXT);
         }
       else
         {
-          fg = GetSysColor (COLOR_GRAYTEXT);
+          fg = list_color (COLOR_GRAYTEXT);
           bg = data->textbkcolor;
         }
     }
@@ -341,12 +352,17 @@ listview_draw_item (UINT id, DRAWITEMSTRUCT *dis)
       COLORREF bg = data->bkcolor;
       COLORREF fg = bg;
       UINT flags = ILD_TRANSPARENT | (lvi.state & LVIS_OVERLAYMASK);
-      if (!enabled)
+      if ((lvi.state & LVIS_DROPHILITED) && editor_dark_mode ())
+        {
+          fg = data->highlight_color;
+          flags |= ILD_BLEND50;
+        }
+      else if (!enabled)
         {
           if (lvi.state & LVIS_DROPHILITED)
-            fg = GetSysColor (COLOR_BTNFACE);
+            fg = list_color (COLOR_BTNFACE);
           else if (selected)
-            fg = GetSysColor (COLOR_GRAYTEXT);
+            fg = list_color (COLOR_GRAYTEXT);
           else
             fg = data->textbkcolor;
           flags |= ILD_BLEND50;
@@ -619,12 +635,12 @@ paint_up (HDC hdc, int x, const RECT &r, int on)
   int y = (r.top + r.bottom + 1) / 2 - 4 + on;
   x += on;
   HGDIOBJ open = SelectObject (hdc, CreatePen (PS_SOLID, 0,
-                                               GetSysColor (COLOR_BTNSHADOW)));
+                                               list_color (COLOR_BTNSHADOW)));
   MoveToEx (hdc, x + 7, y, 0);
   LineTo (hdc, x, y);
   LineTo (hdc, x + 3, y + 7);
   DeleteObject (SelectObject (hdc, CreatePen (PS_SOLID, 0,
-                                              GetSysColor (COLOR_BTNHIGHLIGHT))));
+                                              list_color (editor_dark_mode () ? COLOR_BTNTEXT : COLOR_BTNHIGHLIGHT))));
   MoveToEx (hdc, x + 7, y, 0);
   LineTo (hdc, x + 4, y + 7);
   DeleteObject (SelectObject (hdc, open));
@@ -636,11 +652,11 @@ paint_down (HDC hdc, int x, const RECT &r, int on)
   int y = (r.top + r.bottom + 1) / 2 + 2 + on;
   x += on;
   HGDIOBJ open = SelectObject (hdc, CreatePen (PS_SOLID, 1,
-                                               GetSysColor (COLOR_BTNSHADOW)));
+                                               list_color (COLOR_BTNSHADOW)));
   MoveToEx (hdc, x, y, 0);
   LineTo (hdc, x + 3, y - 7);
   DeleteObject (SelectObject (hdc, CreatePen (PS_SOLID, 0,
-                                              GetSysColor (COLOR_BTNHIGHLIGHT))));
+                                              list_color (editor_dark_mode () ? COLOR_BTNTEXT : COLOR_BTNHIGHLIGHT))));
   MoveToEx (hdc, x, y, 0);
   LineTo (hdc, x + 7, y);
   LineTo (hdc, x + 4, y - 7);

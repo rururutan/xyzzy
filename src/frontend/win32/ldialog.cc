@@ -1114,7 +1114,7 @@ Dialog::draw_item (int id, DRAWITEMSTRUCT *dis)
   if (dis->itemState & ODS_FOCUS)
     DrawFocusRect (dis->hDC, &r);
   SetBkColor (dis->hDC, obg);
-  SetBkColor (dis->hDC, ofg);
+  SetTextColor (dis->hDC, ofg);
 }
 
 static int

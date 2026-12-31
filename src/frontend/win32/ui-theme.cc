@@ -508,6 +508,16 @@ theme_child (HWND hwnd, LPARAM dark)
   return TRUE;
 }
 
+// These owned top-level windows are outside the child window enumeration.
+void
+theme_popup (HWND hwnd, bool dark)
+{
+  if (is_class (hwnd, L"PopupList"))
+    theme_editor_scrollbars (hwnd, dark);
+  else if (is_class (hwnd, TOOLTIPS_CLASSW))
+    theme_child (hwnd, dark);
+}
+
 HHOOK dialog_hook;
 
 LRESULT CALLBACK
@@ -519,6 +529,8 @@ after_message (int code, WPARAM wp, LPARAM lp)
       if (event.message == WM_INITDIALOG && editor_dark_mode () && IsWindow (event.hwnd)
           && is_class (event.hwnd, L"#32770"))
         apply_window_theme (event.hwnd, true);
+      else if (event.message == WM_CREATE && event.lResult != -1 && editor_dark_mode ())
+        theme_popup (event.hwnd, true);
     }
   return CallNextHookEx (dialog_hook, code, wp, lp);
 }
@@ -571,6 +583,8 @@ update_dialog (HWND hwnd, LPARAM dark)
 {
   if (is_class (hwnd, L"#32770"))
     apply_window_theme (hwnd, dark != 0);
+  else
+    theme_popup (hwnd, dark != 0);
   return TRUE;
 }
 } // namespace

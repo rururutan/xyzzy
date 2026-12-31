@@ -43,6 +43,29 @@ display_color (XCOLORREF color, bool dark)
   return color;
 }
 
+// The original 16-color palette encodes R/G/B in bits 0/1/2 and dim in bit 3.
+// Only translate the factory value for this slot, never a custom RGB value.
+inline COLORREF
+attribute_color (int index, COLORREF color, bool background, bool dark)
+{
+  if (!dark || !index)
+    return color;
+  int level = index < 8 ? 255 : 128;
+  if (color != RGB (index & 1 ? level : 0, index & 2 ? level : 0, index & 4 ? level : 0))
+    return color;
+  static const COLORREF foreground[] = {
+    0, RGB (255, 146, 146), RGB (148, 230, 154), RGB (255, 228, 135),
+    RGB (135, 193, 255), RGB (243, 160, 234), RGB (129, 226, 232), RGB (255, 255, 255),
+    RGB (193, 193, 193), RGB (233, 118, 118), RGB (117, 193, 122), RGB (213, 189, 106),
+    RGB (109, 165, 240), RGB (208, 132, 210), RGB (96, 193, 197), RGB (161, 161, 161)
+  };
+  if (!background)
+    return foreground[index];
+  // Muted fills keep the editor foreground legible on diff and search marks.
+  int high = index < 8 ? 90 : 69;
+  return RGB (index & 1 ? high : 34, index & 2 ? high : 34, index & 4 ? high : 34);
+}
+
 bool editor_dark_mode ();
 void update_editor_dpi (int);
 void draw_cell_text (HDC, int, int, int, int, UINT, const RECT *,

@@ -770,7 +770,7 @@ register_wndclasses (HINSTANCE hinst)
   wc.hInstance = hinst;
   wc.hIcon = 0;
   wc.hCursor = sysdep.hcur_arrow;
-  wc.hbrBackground = HBRUSH (COLOR_BTNFACE + 1);
+  wc.hbrBackground = 0;
   wc.lpszMenuName = 0;
   wc.lpszClassName = FunctionKeyClassName;
   if (!RegisterClass (&wc))

@@ -574,19 +574,20 @@ process_mouse_activate (LPARAM lparam)
 }
 
 static void
-refresh_theme (HWND hwnd, bool initial)
+refresh_theme (HWND hwnd, bool initial, bool system_colors = false)
 {
   bool changed = update_display_theme (hwnd, initial);
-  if (changed || (initial && editor_dark_mode ()))
+  if (changed || system_colors || (initial && editor_dark_mode ()))
     {
       win32_sysdep.load_colors ();
       refresh_ui_theme (hwnd);
       Filer::modify_colors ();
       g_frame.color_changed ();
     }
-  if (changed)
+  if (changed || system_colors)
     {
       refresh_editor_colors ();
+      reload_caret_colors ();
       for (Window *wp = app.active_frame.windows; wp; wp = wp->w_next)
         {
           theme_editor_scrollbars (wp->hwnd (), editor_dark_mode ());
@@ -776,12 +777,8 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
       break;
 
     case WM_SYSCOLORCHANGE:
-      refresh_theme (hwnd, false);
-      win32_sysdep.load_colors ();
+      refresh_theme (hwnd, false, true);
       Ctl3d::color_change ();
-      Window::init_colors ();
-      reload_caret_colors ();
-      Window::update_last_caret ();
       SendMessage (g_app_hwnd_sw, msg, wparam, lparam);
       break;
 

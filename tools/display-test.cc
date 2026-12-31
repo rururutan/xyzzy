@@ -6,6 +6,7 @@
 #endif
 #undef NDEBUG
 #include <cassert>
+#include <cmath>
 #include "emoji.h"
 #include "xcolor.h"
 #include "display-win32.h"
@@ -55,6 +56,56 @@ empty_dialog (HWND, UINT, WPARAM, LPARAM)
   return FALSE;
 }
 
+static LRESULT CALLBACK
+count_theme_changes (HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data)
+{
+  if (msg == WM_THEMECHANGED)
+    ++*reinterpret_cast<int *> (data);
+  return DefSubclassProc (hwnd, msg, wp, lp);
+}
+
+static void
+test_owned_popups (HWND owner)
+{
+  InitCommonControls ();
+  WNDCLASSW cls = {};
+  assert (GetClassInfoW (nullptr, L"ListBox", &cls));
+  cls.hInstance = GetModuleHandleW (nullptr);
+  cls.lpszClassName = L"PopupList";
+  assert (RegisterClassW (&cls));
+  HWND list = CreateWindowW (cls.lpszClassName, L"", WS_POPUP | WS_VSCROLL,
+                             0, 0, 200, 120, owner, nullptr, cls.hInstance, nullptr);
+  HWND tip = CreateWindowW (TOOLTIPS_CLASSW, L"", WS_POPUP,
+                            0, 0, 0, 0, owner, nullptr, cls.hInstance, nullptr);
+  assert (list && tip);
+  for (int i = 0; i < 30; ++i)
+    assert (SendMessageW (list, LB_ADDSTRING, 0, LPARAM (L"Item")) == i);
+  assert (GetWindowLongW (list, GWL_STYLE) & WS_VSCROLL);
+  if (IsAppThemed () && editor_dark_mode ())
+    {
+      HDC screen = GetDC (nullptr);
+      HDC dc = CreateCompatibleDC (screen);
+      HBITMAP bitmap = CreateCompatibleBitmap (screen, 200, 120);
+      HGDIOBJ old = SelectObject (dc, bitmap);
+      PatBlt (dc, 0, 0, 200, 120, WHITENESS);
+      SendMessageW (list, WM_PRINT, WPARAM (dc), PRF_NONCLIENT);
+      assert (GetRValue (GetPixel (dc, 195, 55)) < 160);
+      SelectObject (dc, old);
+      DeleteObject (bitmap);
+      DeleteDC (dc);
+      ReleaseDC (nullptr, screen);
+    }
+  int list_changes = 0, tip_changes = 0;
+  assert (SetWindowSubclass (list, count_theme_changes, 1, DWORD_PTR (&list_changes)));
+  assert (SetWindowSubclass (tip, count_theme_changes, 1, DWORD_PTR (&tip_changes)));
+  refresh_ui_theme (owner);
+  if (IsAppThemed ())
+    assert (list_changes && tip_changes);
+  DestroyWindow (tip);
+  DestroyWindow (list);
+  assert (UnregisterClassW (cls.lpszClassName, cls.hInstance));
+}
+
 static void
 test_dialog_and_menu ()
 {
@@ -70,6 +121,7 @@ test_dialog_and_menu ()
   HWND dialog = CreateDialogIndirectParamW (GetModuleHandleW (nullptr), &t.dialog,
                                              nullptr, empty_dialog, 0);
   assert (dialog);
+  test_owned_popups (dialog);
   HDC dc = GetDC (dialog);
   SendMessageW (dialog, WM_CTLCOLORDLG, WPARAM (dc), LPARAM (dialog));
   if (editor_dark_mode ())
@@ -346,9 +398,43 @@ test_filer_dpi ()
   UnregisterClassW (wc.lpszClassName, wc.hInstance);
 }
 
+static double
+luminance (COLORREF color)
+{
+  auto linear = [] (BYTE channel) {
+    double v = channel / 255.0;
+    return v <= 0.04045 ? v / 12.92 : std::pow ((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linear (GetRValue (color)) + 0.7152 * linear (GetGValue (color))
+    + 0.0722 * linear (GetBValue (color));
+}
+
+static void
+test_attribute_colors ()
+{
+  double text = luminance (display_color (XCOLORREF (0, COLOR_WINDOWTEXT), true));
+  double paper = luminance (display_color (XCOLORREF (0, COLOR_WINDOW), true));
+  COLORREF navy = RGB (0, 0, 128);
+  COLORREF custom = RGB (9, 80, 210);
+  assert (attribute_color (12, navy, false, false) == navy);
+  assert (attribute_color (12, custom, false, true) == custom);
+  assert (attribute_color (0, 0, false, true) == 0);
+  for (int i = 1; i < 16; ++i)
+    {
+      int level = i < 8 ? 255 : 128;
+      COLORREF base = RGB (i & 1 ? level : 0, i & 2 ? level : 0, i & 4 ? level : 0);
+      COLORREF fg = attribute_color (i, base, false, true);
+      COLORREF bg = attribute_color (i, base, true, true);
+      assert ((luminance (fg) + 0.05) / (paper + 0.05) >= 4.5);
+      assert ((text + 0.05) / (luminance (bg) + 0.05) >= 4.5);
+      assert (attribute_color (i, base, true, false) == base);
+    }
+}
+
 int main ()
 {
   assert (SUCCEEDED (CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED)));
+  test_attribute_colors ();
   test_dialog_and_menu ();
   HWND editor = CreateWindowW (L"Static", L"", WS_POPUP | WS_VSCROLL | WS_HSCROLL,
                                0, 0, 200, 150, nullptr, nullptr, nullptr, nullptr);

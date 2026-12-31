@@ -539,10 +539,11 @@ editor_color (const XCOLORREF *colors, int i)
 void
 Window::change_color ()
 {
-  COLORREF cbuf[USER_DEFINABLE_COLORS];
+  COLORREF cbuf[WCOLOR_MAX];
   COLORREF *cc;
   if (w_bufp && w_bufp->b_colors_enable)
     {
+      memcpy (cbuf, default_colors, sizeof cbuf);
       for (int i = 0; i < USER_DEFINABLE_COLORS; i++)
         cbuf[i] = editor_color (w_bufp->b_colors, i);
       cc = cbuf;
@@ -551,14 +552,13 @@ Window::change_color ()
     cc = default_colors;
 
   int i;
-  for (i = 0; i < USER_DEFINABLE_COLORS; i++)
+  for (i = 0; i < WCOLOR_MAX; i++)
     if (cc[i] != w_colors[i])
       break;
-  if (i == USER_DEFINABLE_COLORS)
+  if (i == WCOLOR_MAX && (cc == default_colors) == (w_colors == default_colors))
     return;
   if (cc == cbuf)
     {
-      memcpy (w_colors_buf, default_colors, sizeof w_colors_buf);
       memcpy (w_colors_buf, cbuf, sizeof cbuf);
       w_colors = w_colors_buf;
     }
@@ -647,6 +647,9 @@ refresh_editor_colors ()
 {
   for (int i = 0; i < USER_DEFINABLE_COLORS; i++)
     Window::default_colors[i] = editor_color (Window::default_xcolors, i);
+  Window::default_colors[WCOLOR_GRAY] = win32_sysdep.gray_text;
+  Window::default_colors[WCOLOR_BTNSHADOW] = win32_sysdep.btn_shadow;
+  Window::default_colors[WCOLOR_BTNTEXT] = win32_sysdep.btn_text;
   for (int i = 0; i < numberof (Window::modeline_xcolors); i++)
     Window::modeline_colors[i] = display_color (Window::modeline_xcolors[i], editor_dark_mode ());
 }
@@ -674,10 +677,6 @@ Window::init_colors (const XCOLORREF *colors, const XCOLORREF *mlcolors,
     w_textprop_forecolor[i] = w_textprop_xforecolor[i];
   for (i = 1; i < numberof (w_textprop_xbackcolor); i++)
     w_textprop_backcolor[i] = w_textprop_xbackcolor[i];
-
-  default_colors[WCOLOR_GRAY] = win32_sysdep.gray_text;
-  default_colors[WCOLOR_BTNSHADOW] = win32_sysdep.btn_shadow;
-  default_colors[WCOLOR_BTNTEXT] = win32_sysdep.btn_text;
 
   HDC hdc = GetDC (0);
   for (i = 0; i < WCOLOR_MAX; i++)

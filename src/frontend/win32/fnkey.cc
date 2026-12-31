@@ -127,6 +127,7 @@ FKWin::paint_on (HDC hdc, int n, const RECT &r) const
 void
 FKWin::paint_buttons (HDC hdc) const
 {
+  fill_rect (hdc, 0, 0, fk_sz.cx, fk_sz.cy, win32_sysdep.btn_face);
   draw_hline (hdc, 0, fk_sz.cx, 0, win32_sysdep.btn_highlight);
   draw_hline (hdc, 0, fk_sz.cx, fk_sz.cy - 1, win32_sysdep.btn_shadow);
 
