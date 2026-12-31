@@ -25,11 +25,22 @@ ga (uint32_t cp)
 
 /* bitmap 1 cell の補助。bm は GLYPH_BM_* を期待。font_idx は paint で
    未使用だが書き込んでおく。width は呼び元で必要に応じて指定。 */
-static inline glyph_t
+static constexpr glyph_t
 gb (glyph_t bm)
 {
   return bm | MAKE_GLYPH_FONT (FONT_ASCII) | GLYPH_WIDTH_NARROW;
 }
+
+static constexpr glyph_t
+default_marker_cell (Char marker)
+{
+  // TAB padding is ASCII, so the painter needs its Unicode code point too.
+  return (marker & GLYPH_BITMAP_BIT) ? gb (marker) : glyph_ascii_cell (marker);
+}
+
+static_assert (GLYPH_CP (default_marker_cell ('.')) == '.', "TAB padding must be a period");
+static_assert (default_marker_cell (GLYPH_BM_HTAB) == gb (GLYPH_BM_HTAB),
+               "TAB must start with the original bitmap");
 
 int
 Buffer::next_char (Point &point) const
@@ -436,7 +447,7 @@ glyph_bmchar (glyph_t *g, Char bm, lisp ch, int f, int n)
       g = glyph_sbchar (g, (uint32_t) xchar_code (ch), f, 0);
   else
     {
-      glyph_t cell = (glyph_t) (uint32_t) f | gb (bm);
+      glyph_t cell = (glyph_t) (uint32_t) f | default_marker_cell (bm);
       for (int i = 0; i < n; i++)
         *g++ = cell;
     }

@@ -33,7 +33,7 @@ glyph_t *glyph_bmchar (glyph_t *g, Char bm, lisp ch, int f, int n);
 // 5b-2/5b-3: ASCII narrow 1 cell の glyph_t 値。code point + FONT_ASCII +
 // width=NARROW を一括して付与。低 8 bit の char byte は 5b-3 で paint が
 // GLYPH_CP に切り替えるまでの後方互換のため残してある。
-static inline glyph_t
+static constexpr glyph_t
 glyph_ascii_cell (uint32_t cp)
 {
   return ((glyph_t) cp
