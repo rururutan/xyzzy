@@ -3,6 +3,7 @@
 #include "win32sysdep.h"
 #include "gdi-utils.h"
 #include "ChooseFont.h"
+#include "display-win32.h"
 
 ChooseFontP::ChooseFontP ()
 {
@@ -457,8 +458,9 @@ ChooseFontP::draw_sample (HWND hwnd, DRAWITEMSTRUCT *dis)
 
   HFONT hf = HFONT (SendMessage (dis->hwndItem, WM_GETFONT, 0, 0));
   HGDIOBJ of = SelectObject (dis->hDC, hf);
-  COLORREF ofg = SetTextColor (dis->hDC, cf_fg);
-  COLORREF obg = SetBkColor (dis->hDC, cf_bg);
+  bool dark = editor_dark_mode ();
+  COLORREF ofg = SetTextColor (dis->hDC, sample_color (cf_fg, cf_bg, dark));
+  COLORREF obg = SetBkColor (dis->hDC, sample_color (cf_bg, cf_bg, dark));
   wchar_t wsample[64];
   int wl;
   if (current_lang (hwnd) == FONT_SYMBOL)
@@ -513,7 +515,7 @@ ChooseFontP::init_dialog (HWND hwnd)
   SendDlgItemMessageW (hwnd, IDC_LANG, CB_SETCURSEL, 0, 0);
 
   HDC hdc = GetDC (hwnd);
-  cf_dpi = GetDeviceCaps (hdc, LOGPIXELSY);
+  cf_dpi = FontObject::dpi ();
   add_font_name (hwnd, hdc);
   ReleaseDC (hwnd, hdc);
 
@@ -567,7 +569,7 @@ ChooseFontP::do_destroy (HWND hwnd)
 }
 
 void
-ChooseFontP::set_color (HWND hwnd, COLORREF fg, COLORREF bg)
+ChooseFontP::set_color (HWND hwnd, XCOLORREF fg, XCOLORREF bg)
 {
   cf_fg = fg;
   cf_bg = bg;

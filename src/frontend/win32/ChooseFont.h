@@ -9,7 +9,7 @@ protected:
 
 public:
   FontSetParam cf_param;
-  COLORREF cf_fg, cf_bg;
+  XCOLORREF cf_fg, cf_bg;
 
 protected:
   struct xdpi
@@ -50,7 +50,7 @@ public:
   int do_command (HWND, int, int);
   void do_destroy (HWND);
   int draw_item (HWND, int, DRAWITEMSTRUCT *);
-  void set_color (HWND, COLORREF, COLORREF);
+  void set_color (HWND, XCOLORREF, XCOLORREF);
 };
 
 #endif /* _ChooseFont_h_ */

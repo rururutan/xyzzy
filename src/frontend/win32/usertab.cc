@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "display-win32.h"
 #include "ed.h"
 #include "mainframe.h"
 #include "dockbar.h"
@@ -165,12 +166,12 @@ user_tab_bar::draw_item (const draw_item_struct &dis)
   int l = (int)(we - (ucs2_t *)buf);
   if (dis.state & ODS_SELECTED)
     tab_bar::draw_item (dis, buf, l,
-                        get_misc_color (MC_TAB_SEL_FG),
-                        get_misc_color (MC_TAB_SEL_BG));
+                        misc_display_color (MC_TAB_SEL_FG),
+                        misc_display_color (MC_TAB_SEL_BG));
   else
     tab_bar::draw_item (dis, buf, l,
-                        get_misc_color (MC_TAB_FG),
-                        get_misc_color (MC_TAB_BG));
+                        misc_display_color (MC_TAB_FG),
+                        misc_display_color (MC_TAB_BG));
 }
 
 lisp

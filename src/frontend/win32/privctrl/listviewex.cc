@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "privctlimpl.h"
 #include "mousemsg.h"
+#include "display-win32.h"
 
 static WNDPROC ListViewProc;
 
@@ -1212,7 +1213,16 @@ ListViewExProc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
             && data->hwnd_header
             && dis->hwndItem == data->hwnd_header)
           {
+            int saved = SaveDC (dis->hDC);
+            if (editor_dark_mode ())
+              {
+                COLORREF face = display_color (XCOLORREF (0, COLOR_BTNFACE), true);
+                SetBkColor (dis->hDC, face);
+                SetTextColor (dis->hDC, display_color (XCOLORREF (0, COLOR_BTNTEXT), true));
+                ExtTextOutW (dis->hDC, 0, 0, ETO_OPAQUE, &dis->rcItem, L"", 0, 0);
+              }
             draw_header (hwnd, data, dis);
+            RestoreDC (dis->hDC, saved);
             return 1;
           }
         break;

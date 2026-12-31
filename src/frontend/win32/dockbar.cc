@@ -1,8 +1,10 @@
 #include "stdafx.h"
+#include "display-win32.h"
 #include "ed.h"
 #include "win32sysdep.h"
 #include "gdi-utils.h"
 #include "dockbar.h"
+#include "toolbar-dpi.h"
 #include "mman.h"
 
 const wchar_t dock_bar::b_dock_bar_prop[] = L"dock_bar::prop";
@@ -287,16 +289,20 @@ dock_bar::wndproc (UINT msg, WPARAM wparam, LPARAM lparam)
 }
 
 tool_bar::tool_bar (dock_frame &frame, lisp name)
-     : dock_bar (frame, name, DOCKABLE_ALL), t_bm (0)
+     : dock_bar (frame, name, DOCKABLE_ALL), t_images (0), t_bm (0)
 {
-  t_bitmap_size.cx = 16;
-  t_bitmap_size.cy = 15;
   t_button_size.cx = 23;
   t_button_size.cy = 22;
 }
 
 tool_bar::~tool_bar ()
 {
+  if (t_images)
+    {
+      if (b_hwnd)
+        sendmsg (TB_SETIMAGELIST, 0, 0);
+      ImageList_Destroy (t_images);
+    }
   if (t_bm)
     b_frame.bm ().release (t_bm);
 }
@@ -341,6 +347,7 @@ tool_bar::create (HWND hwnd_parent, DWORD style, UINT id)
                          (HMENU)id, app.hinst, 0))
     return 0;
   sendmsg (TB_BUTTONSTRUCTSIZE, sizeof (TBBUTTON), 0);
+  theme_toolbar (b_hwnd);
   return 1;
 }
 
@@ -405,16 +412,16 @@ tool_bar::set_button (int i, const TBBUTTON &tb, int sep)
     }
 }
 
-void
+bool
 tool_bar::set_bitmap ()
 {
-  BITMAP bm;
-  GetObject (*t_bm, sizeof bm, &bm);
-
-  TBADDBITMAP tbab;
-  tbab.hInst = 0;
-  tbab.nID = (UINT)(HBITMAP)*t_bm;
-  add_bitmap (tbab, bm.bmWidth / 16);
+  if (!t_bm || !resize_toolbar (b_hwnd, *t_bm, FontObject::dpi (),
+                                win32_sysdep.btn_face, t_images))
+    return false;
+  LRESULT size = sendmsg (TB_GETBUTTONSIZE, 0, 0);
+  t_button_size.cx = LOWORD (size);
+  t_button_size.cy = HIWORD (size);
+  return true;
 }
 
 int
@@ -422,16 +429,16 @@ tool_bar::load_bitmap (const wchar_t *filename)
 {
   int e;
   t_bm = b_frame.bm ().load (filename, e);
-  if (t_bm)
-    set_bitmap ();
+  if (t_bm && !set_bitmap ())
+    return tool_bm::LMB_FAILED;
   return e;
 }
 
 void
 tool_bar::reload_settings ()
 {
-  set_bitmap ();
-  InvalidateRect (b_hwnd, 0, 1);
+  if (set_bitmap ())
+    b_frame.arrange_bar (this);
 }
 
 void
@@ -483,8 +490,9 @@ tab_bar::create (HWND hwnd_parent)
                0))
     return 0;
 
-  set_padding (6, 4);
-  set_font (win32_sysdep.ui_font ());
+  t_metrics = win32_sysdep.bars;
+  set_padding (t_metrics.px (6), t_metrics.px (4));
+  select_tab_font (0);
   calc_tab_height ();
 
   HWND hwnd_tt = get_tooltips ();
@@ -540,50 +548,96 @@ tab_bar::dock_edge ()
   if (new_comctl_p ())
     {
       modify_spin ();
-      switch (edge ())
+      apply_tab_style ();
+    }
+}
+
+tab_bar::~tab_bar ()
+{
+  if (t_font)
+    {
+      if (b_hwnd)
+        set_font (HFONT (GetStockObject (DEFAULT_GUI_FONT)));
+      DeleteObject (t_font);
+    }
+}
+
+void
+tab_bar::select_tab_font (int angle)
+{
+  HFONT font = t_metrics.create_font (angle, false);
+  if (!font)
+    return;
+  set_font (font);
+  if (t_font)
+    DeleteObject (t_font);
+  t_font = font;
+}
+
+void
+tab_bar::reload_settings ()
+{
+  if (t_metrics.dpi == win32_sysdep.bars.dpi)
+    return;
+  t_metrics = win32_sysdep.bars;
+  // Measure in the same horizontal orientation used at creation, then
+  // restore the dock edge, including rotated and fixed-width side tabs.
+  modify_style (TCS_VERTICAL | TCS_BOTTOM | TCS_FIXEDWIDTH, 0);
+  set_padding (t_metrics.px (6), t_metrics.px (4));
+  select_tab_font (0);
+  set_item_size (0, 0);
+  calc_tab_height ();
+  apply_tab_style ();
+  b_frame.arrange_bar (this);
+  InvalidateRect (b_hwnd, nullptr, TRUE);
+}
+
+void
+tab_bar::apply_tab_style ()
+{
+  switch (edge ())
+    {
+    case EDGE_TOP:
+      modify_style (TCS_VERTICAL | TCS_BOTTOM | TCS_FIXEDWIDTH, 0);
+      select_tab_font (0);
+      set_item_size (0, 0);
+      break;
+
+    default:
+      modify_style (TCS_VERTICAL | TCS_FIXEDWIDTH, TCS_BOTTOM);
+      select_tab_font (0);
+      set_item_size (0, 0);
+      break;
+
+    case EDGE_LEFT:
+      if (t_horz_text)
         {
-        case EDGE_TOP:
-          modify_style (TCS_VERTICAL | TCS_BOTTOM | TCS_FIXEDWIDTH, 0);
-          set_font (win32_sysdep.ui_font ());
-          set_item_size (0, 0);
-          break;
-
-        default:
-          modify_style (TCS_VERTICAL | TCS_FIXEDWIDTH, TCS_BOTTOM);
-          set_font (win32_sysdep.ui_font ());
-          set_item_size (0, 0);
-          break;
-
-        case EDGE_LEFT:
-          if (t_horz_text)
-            {
-              modify_style (TCS_RIGHT, TCS_VERTICAL | TCS_FIXEDWIDTH);
-              set_font (win32_sysdep.ui_font ());
-              set_item_size (t_horz_height, t_horz_width);
-            }
-          else
-            {
-              modify_style (TCS_RIGHT | TCS_FIXEDWIDTH, TCS_VERTICAL);
-              set_font (win32_sysdep.ui_font90 ());
-              set_item_size (0, 0);
-            }
-          break;
-
-        case EDGE_RIGHT:
-          if (t_horz_text)
-            {
-              modify_style (0, TCS_VERTICAL | TCS_RIGHT | TCS_FIXEDWIDTH);
-              set_font (win32_sysdep.ui_font ());
-              set_item_size (t_horz_height, t_horz_width);
-            }
-          else
-            {
-              modify_style (TCS_FIXEDWIDTH, TCS_VERTICAL | TCS_RIGHT);
-              set_font (win32_sysdep.ui_font270 ());
-              set_item_size (0, 0);
-            }
-          break;
+          modify_style (TCS_RIGHT, TCS_VERTICAL | TCS_FIXEDWIDTH);
+          select_tab_font (0);
+          set_item_size (t_horz_height, t_metrics.px (t_horz_width));
         }
+      else
+        {
+          modify_style (TCS_RIGHT | TCS_FIXEDWIDTH, TCS_VERTICAL);
+          select_tab_font (900);
+          set_item_size (0, 0);
+        }
+      break;
+
+    case EDGE_RIGHT:
+      if (t_horz_text)
+        {
+          modify_style (0, TCS_VERTICAL | TCS_RIGHT | TCS_FIXEDWIDTH);
+          select_tab_font (0);
+          set_item_size (t_horz_height, t_metrics.px (t_horz_width));
+        }
+      else
+        {
+          modify_style (TCS_FIXEDWIDTH, TCS_VERTICAL | TCS_RIGHT);
+          select_tab_font (2700);
+          set_item_size (0, 0);
+        }
+      break;
     }
 }
 
@@ -609,7 +663,7 @@ tab_bar::calc_tab_height ()
     delete_item (0);
 
   HDC hdc = GetDC (b_hwnd);
-  HGDIOBJ of = SelectObject (hdc, win32_sysdep.ui_font ());
+  HGDIOBJ of = SelectObject (hdc, t_font);
   SIZE sz;
   GetTextExtentPoint32W (hdc, L"...", 3, &sz);
   t_dots = sz.cx;
@@ -635,16 +689,16 @@ tab_bar::calc_client_size (SIZE &sz, int vert) const
   if (!vert)
     {
       sz.cx = DOCK_LENGTH_INFINITE;
-      sz.cy = DOCK_BAR_CLIENT_HEIGHT;
+      sz.cy = max (t_metrics.tab_height (), t_tab_height);
     }
   else if (t_horz_text)
     {
-      sz.cx = t_horz_width + GRIPPER_SIZE;
+      sz.cx = t_metrics.px (t_horz_width) + t_metrics.px (GRIPPER_SIZE);
       sz.cy = DOCK_LENGTH_INFINITE;
     }
   else
     {
-      sz.cx = DOCK_BAR_CLIENT_HEIGHT + 1;
+      sz.cx = max (t_metrics.tab_height (), t_tab_height) + t_metrics.px (1);
       sz.cy = DOCK_LENGTH_INFINITE;
     }
 }
@@ -722,8 +776,8 @@ tab_bar::draw_item (const draw_item_struct &dis, Char *s, int l,
 
     horz_text:
       {
-        int cx = dis.r.right - dis.r.left - 8;
-        x = dis.r.left + 5;
+        int cx = dis.r.right - dis.r.left - t_metrics.px (8);
+        x = dis.r.left + t_metrics.px (5);
         y = (dis.r.top + dis.r.bottom - sz.cy) / 2;
         if (dis.state & ODS_SELECTED)
           y++;
@@ -846,7 +900,7 @@ intersect_p (const RECT &r1, const RECT &r2)
 void
 tab_bar::paint_left (HDC hdc, const RECT &cr, const RECT &clip, int n)
 {
-  HGDIOBJ of = SelectObject (hdc, t_horz_text ? win32_sysdep.ui_font () : win32_sysdep.ui_font90 ());
+  HGDIOBJ of = SelectObject (hdc, t_font);
   draw_item_struct dis;
   dis.hdc = hdc;
   int cur = get_cursel ();
@@ -891,7 +945,7 @@ tab_bar::paint_left (HDC hdc, const RECT &cr, const RECT &clip, int n)
 void
 tab_bar::paint_top (HDC hdc, const RECT &cr, const RECT &clip, int n)
 {
-  HGDIOBJ of = SelectObject (hdc, win32_sysdep.ui_font ());
+  HGDIOBJ of = SelectObject (hdc, t_font);
   draw_item_struct dis;
   dis.hdc = hdc;
   int cur = get_cursel ();
@@ -936,7 +990,7 @@ tab_bar::paint_top (HDC hdc, const RECT &cr, const RECT &clip, int n)
 void
 tab_bar::paint_right (HDC hdc, const RECT &cr, const RECT &clip, int n)
 {
-  HGDIOBJ of = SelectObject (hdc, t_horz_text ? win32_sysdep.ui_font () : win32_sysdep.ui_font270 ());
+  HGDIOBJ of = SelectObject (hdc, t_font);
   draw_item_struct dis;
   dis.hdc = hdc;
   int cur = get_cursel ();
@@ -981,7 +1035,7 @@ tab_bar::paint_right (HDC hdc, const RECT &cr, const RECT &clip, int n)
 void
 tab_bar::paint_bottom (HDC hdc, const RECT &cr, const RECT &clip, int n)
 {
-  HGDIOBJ of = SelectObject (hdc, win32_sysdep.ui_font ());
+  HGDIOBJ of = SelectObject (hdc, t_font);
   draw_item_struct dis;
   dis.hdc = hdc;
   int cur = get_cursel ();
@@ -1133,13 +1187,13 @@ tab_bar::nc_calc_size (RECT &r) const
         {
           if (!inverse_p ())
             {
-              r.right -= GRIPPER_SIZE;
-              r.left = r.right - t_horz_width;
+              r.right -= t_metrics.px (GRIPPER_SIZE);
+              r.left = r.right - t_metrics.px (t_horz_width);
             }
           else
             {
-              r.left += GRIPPER_SIZE;
-              r.right = r.left + t_horz_width;
+              r.left += t_metrics.px (GRIPPER_SIZE);
+              r.right = r.left + t_metrics.px (t_horz_width);
             }
         }
       else
@@ -1316,14 +1370,14 @@ tab_bar::lbtn_down (int x, int y)
   if (edge () == EDGE_LEFT)
     {
       wr.left = cr.right;
-      mn = cr.left + MIN_WIDTH;
+      mn = cr.left + t_metrics.px (MIN_WIDTH);
       mx = wr.right + fr.right - 5;
     }
   else
     {
       wr.right = cr.left;
       mn = wr.left - fr.right + 5;
-      mx = cr.right - MIN_WIDTH;
+      mx = cr.right - t_metrics.px (MIN_WIDTH);
     }
 
   int ox = wr.left;
@@ -1371,9 +1425,9 @@ tab_bar::lbtn_down (int x, int y)
             ReleaseCapture ();
 
             if (edge () == EDGE_LEFT)
-              t_horz_width += wr.left - ox;
+              t_horz_width += t_metrics.logical (wr.left - ox);
             else
-              t_horz_width -= wr.left - ox;
+              t_horz_width -= t_metrics.logical (wr.left - ox);
             b_frame.arrange_bar (this);
             b_frame.recalc_layout ();
             return 1;
@@ -2305,9 +2359,10 @@ dock_frame::notify (NMHDR *nm, LRESULT &result)
 }
 
 void
-dock_frame::reload_settings ()
+dock_frame::reload_settings (bool reload_bitmaps)
 {
-  bm ().reload ();
+  if (reload_bitmaps)
+    bm ().reload ();
   for (int i = 0; i <= EDGE_MAX; i++)
     for (dock_bar *bar = f_bars[i].head (); bar; bar = bar->next ())
       bar->reload_settings ();

@@ -86,7 +86,7 @@ Fsi_terminal_screen_line (lisp process, lisp lrow)
     }
 
   /* TermCell::ch は code point、buf は UTF-16 なので BMP 外は
-     surrogate pair に展開する。1 文字で 2 単位使うので余裕を 2 見る。 */
+     surrogate pair に展開する。表示指定を含めて最大 3 単位。 */
   for (int c = 0; c <= last && len < (int)(sizeof buf / sizeof buf[0]) - 3; c++)
     {
       const TermCell *tc = term->cell_at (row, c);
@@ -100,6 +100,8 @@ Fsi_terminal_screen_line (lisp process, lisp lrow)
           buf[len++] = utf16_ucs4_to_pair_high (ch);
           buf[len++] = utf16_ucs4_to_pair_low (ch);
         }
+      if (tc->selector)
+        buf[len++] = Char (tc->selector);
     }
 
   return make_string (buf, len);
@@ -251,6 +253,8 @@ Fsi_terminal_scrollback_line (lisp process, lisp lindex)
           buf[len++] = utf16_ucs4_to_pair_high (ch);
           buf[len++] = utf16_ucs4_to_pair_low (ch);
         }
+      if (line[c].selector)
+        buf[len++] = Char (line[c].selector);
     }
   return make_string (buf, len);
 }

@@ -2,6 +2,7 @@
 # define _win32sysdep_h_
 
 # include "../../core/sysdep.h"
+# include "bar-metrics.h"
 
 struct Win32Sysdep : public Sysdep
 {
@@ -18,6 +19,8 @@ struct Win32Sysdep : public Sysdep
   COLORREF highlight;
   COLORREF window;
 
+  BarMetrics bars;
+  void update_ruler (int);
   HFONT hfont_ruler;
   SIZE ruler_ext;
 

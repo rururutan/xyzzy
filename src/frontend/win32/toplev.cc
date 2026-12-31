@@ -16,6 +16,11 @@
 #include "mainframe.h"
 #include "reconv.h"
 #include "wheel.h"
+#include "display-win32.h"
+#include "Filer.h"
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
 
 #define DnDTEST
 #include "DnD.h"
@@ -568,11 +573,38 @@ process_mouse_activate (LPARAM lparam)
   return r;
 }
 
+static void
+refresh_theme (HWND hwnd, bool initial)
+{
+  bool changed = update_display_theme (hwnd, initial);
+  if (changed || (initial && editor_dark_mode ()))
+    {
+      win32_sysdep.load_colors ();
+      refresh_ui_theme (hwnd);
+      Filer::modify_colors ();
+      g_frame.color_changed ();
+    }
+  if (changed)
+    {
+      refresh_editor_colors ();
+      for (Window *wp = app.active_frame.windows; wp; wp = wp->w_next)
+        {
+          theme_editor_scrollbars (wp->hwnd (), editor_dark_mode ());
+          wp->change_color ();
+          wp->invalidate_glyphs ();
+        }
+      Window::update_last_caret ();
+      RedrawWindow (hwnd, 0, 0, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
+}
+
 LRESULT CALLBACK
 toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
   lChar cc;
 
+  if (draw_dark_menu (hwnd, msg, lparam))
+    return 0;
   mouse_state::update_cursor (msg, wparam);
   switch (msg)
     {
@@ -615,6 +647,14 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         return -1;
 
       g_frame.init (hwnd, g_active_frame_hwnd);
+      refresh_theme (hwnd, true);
+      {
+        typedef UINT (WINAPI *dpi_fn) (HWND);
+        dpi_fn get_dpi = (dpi_fn) GetProcAddress (GetModuleHandleW (L"user32.dll"),
+                                                 "GetDpiForWindow");
+        if (get_dpi)
+          update_editor_dpi (get_dpi (hwnd));
+      }
       app.user_timer.init (hwnd);
 
       DragAcceptFiles (hwnd, 1);
@@ -689,7 +729,36 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
       g_clipboard.clipboard_update (hwnd, msg, wparam, lparam);
       break;
 
+    case WM_DPICHANGED:
+      {
+        update_editor_dpi (HIWORD (wparam));
+        g_frame.reload_settings (false);
+        const RECT &r = *(const RECT *)lparam;
+        SetWindowPos (hwnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                      SWP_NOACTIVATE | SWP_NOZORDER);
+        if (g_frame.modified ())
+          g_frame.recalc_layout ();
+        RedrawWindow (hwnd, 0, 0, RDW_INVALIDATE | RDW_ALLCHILDREN);
+        return 0;
+      }
+
+    case WM_THEMECHANGED:
+      refresh_theme (hwnd, false);
+      break;
+
+    case WM_CTLCOLORLISTBOX:
+      if (editor_dark_mode ())
+        {
+          HDC dc = HDC (wparam);
+          SetTextColor (dc, win32_sysdep.window_text);
+          SetBkColor (dc, win32_sysdep.window);
+          SetDCBrushColor (dc, win32_sysdep.window);
+          return LRESULT (GetStockObject (DC_BRUSH));
+        }
+      break;
+
     case WM_SYSCOLORCHANGE:
+      refresh_theme (hwnd, false);
       win32_sysdep.load_colors ();
       Ctl3d::color_change ();
       Window::init_colors ();
@@ -705,6 +774,7 @@ toplevel_wndproc (HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
     case WM_WININICHANGE:
     /*case WM_SETTINGCHANGE:*/
+      refresh_theme (hwnd, false);
       Ctl3d::ini_change ();
       sysdep.load_settings ();
       g_frame.reload_settings ();

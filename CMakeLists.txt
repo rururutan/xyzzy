@@ -1050,6 +1050,9 @@ set(WIN32_SOURCES
     ${CORE_DIR}/minibuffer-message.cc
     ${WIN32_DIR}/Window.cc
     ${WIN32_DIR}/disp.cc
+    ${WIN32_DIR}/toolbar-dpi.cc
+    ${WIN32_DIR}/ui-theme.cc
+    ${WIN32_DIR}/display-win32.cc
     ${WIN32_DIR}/gdi-utils.cc
     ${WIN32_DIR}/colors.cc
     ${WIN32_DIR}/font.cc
@@ -1131,6 +1134,10 @@ set(XYZZY_LINK_LIBS
     ${ZLIB_LIBRARIES}
     tree-sitter-core
     comctl32
+    d2d1
+    dwrite
+    dwmapi
+    uxtheme
     imm32
     mpr
     rpcrt4
@@ -1357,7 +1364,7 @@ if(NOT WIN32)
         # docs/user/ only -- docs/dev/ and the release notes are for the repo,
         # not the package (see docs/dev/README.md).
         install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs/user/ DESTINATION ${XYZZY_DOC_DIR})
-        install(FILES ${CMAKE_SOURCE_DIR}/LICENSE DESTINATION ${XYZZY_DOC_DIR})
+        install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/LICENSE-Unicode.txt DESTINATION ${XYZZY_DOC_DIR})
         install(FILES ${CMAKE_SOURCE_DIR}/LEGAL.md DESTINATION ${XYZZY_DOC_DIR} OPTIONAL)
 
         # Bytecompile: compile .l -> .lc using ncurses --batch
@@ -1465,6 +1472,13 @@ add_custom_target(bytecompile
 
 # Testing (Win32 GUI tests)
 enable_testing()
+add_executable(display-test tools/display-test.cc ${CORE_DIR}/eaw.cc
+    ${WIN32_DIR}/toolbar-dpi.cc
+    ${WIN32_DIR}/ui-theme.cc
+    ${WIN32_DIR}/display-win32.cc)
+target_include_directories(display-test PRIVATE ${CORE_DIR} ${WIN32_DIR})
+target_link_libraries(display-test PRIVATE d2d1 dwrite dwmapi uxtheme comctl32)
+add_test(NAME display-test COMMAND display-test)
 add_test(
     NAME xyzzy-unit-tests
     COMMAND ${CMAKE_COMMAND} -E env
@@ -1494,7 +1508,7 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/etc/ DESTINATION ${XYZZY_ETC_DIR})
 # package (see docs/dev/README.md).
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs/user/ DESTINATION ${XYZZY_DOC_DIR})
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/reference/ DESTINATION ${XYZZY_DOC_DIR}/reference OPTIONAL)
-install(FILES ${CMAKE_SOURCE_DIR}/LICENSE DESTINATION ${XYZZY_DOC_DIR})
+install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/LICENSE-Unicode.txt DESTINATION ${XYZZY_DOC_DIR})
 install(FILES ${CMAKE_SOURCE_DIR}/LEGAL.md DESTINATION ${XYZZY_DOC_DIR} OPTIONAL)
 
 endif() # WIN32

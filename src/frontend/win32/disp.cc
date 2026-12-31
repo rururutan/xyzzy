@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ed.h"
+#include "cell-width.h"
 #include "ed-hwnd.h"
 #include "win32sysdep.h"
 #include "statarea.h"
@@ -8,6 +9,7 @@
 #include "syntaxinfo.h"
 #include "fontmap.h"
 #include "font-win32.h"
+#include "display-win32.h"
 #define DEFINE_LUCIDA_OFFSET_TABLE
 #include "lucida-width.h"
 #include "jisx0212-hash.h"
@@ -187,20 +189,8 @@ calc_caret_shape (SIZE &size, int ovwrt, int dbcp, int selection)
 void
 Window::caret_size (SIZE &size) const
 {
-  /* Phase 2-1: cursor が pair 先頭 (high surrogate) に乗ってる時、
-     char_width(high 単体) は 1 を返すので caret が半角になる。pair
-     合成して unicode_width を引く必要がある。 */
-  int wide = 0;
-  if (w_point.p_offset != w_point.p_chunk->c_used && w_point.ch () >= 256)
-    {
-      Char c0 = w_point.ch ();
-      if (is_high_surrogate (c0)
-          && w_point.p_offset + 1 < w_point.p_chunk->c_used
-          && is_low_surrogate (w_point.p_chunk->c_text[w_point.p_offset + 1]))
-        wide = (surrogate_pair_width (c0, w_point.p_chunk->c_text[w_point.p_offset + 1]) == 2);
-      else
-        wide = (char_width (c0) == 2);
-    }
+  int wide = w_point.p_offset < w_point.p_chunk->c_used
+             && DisplayChar (w_point).width () == 2;
   calc_caret_shape (size,
                     symbol_value (Voverwrite_mode, w_bufp) != Qnil,
                     wide,
@@ -395,6 +385,9 @@ paint_build_wchars (const glyph_t *g, const glyph_t *ge,
       if (c & GLYPH_JUNK)
         continue;
       uint32_t cp = GLYPH_CP (c);
+      unsigned vs = glyph_selector (c);
+      if (n + (cp >= 0x10000 ? 2 : 1) + !!vs > cap)
+        break;
       int width = (int) glyph_width (c);
       if (width == 0)
         width = 1;  /* combining (将来) は base に併合; 単独なら 1 cell 想定 */
@@ -418,13 +411,15 @@ paint_build_wchars (const glyph_t *g, const glyph_t *ge,
           wbuf[n]   = (wchar_t) (0xD800u + (v >> 10));
           wpad[n]   = half;
           n++;
-          if (n + 1 >= cap)
-            break;
           wbuf[n]   = (wchar_t) (0xDC00u + (v & 0x3FFu));
           wpad[n]   = advance - half;
           n++;
         }
-      /* cp >= 0x110000 は Phase 3 shape ref。Phase 2 では到達しない */
+      if (vs)
+        {
+          wbuf[n] = wchar_t (vs);
+          wpad[n++] = 0;
+        }
     }
   return n;
 }
@@ -440,14 +435,14 @@ paint_chars (HDC hdc, int x, int y, int flags, const RECT &r,
   const FontObject &f = app.text_font.font (font_idx);
   HGDIOBJ of = SelectObject (hdc, HFONT (f.font_handle ()));
 
-  wchar_t wbuf[512];
-  INT wpad[512];
+  wchar_t wbuf[1024];
+  INT wpad[1024];
   int n = paint_build_wchars (g, ge, wbuf, wpad,
-                              app.text_font.cell ().cx, 512);
+                              app.text_font.cell ().cx, numberof (wbuf));
   /* n=0 でも ETO_OPAQUE があれば BG fill のため空文字列で呼ぶ。これを
      skip すると leading-blank strip 後 g..ge が空になった group (例:
      全部空白の selection 範囲) で BG 反転が残らず redraw が壊れる。 */
-  ExtTextOutW (hdc, x + f.offset ().x, y + f.offset ().y, flags,
+  draw_cell_text (hdc, x, y, f.offset ().x, f.offset ().y, flags,
                &r, wbuf, n, n > 0 ? wpad : 0);
 
   SelectObject (hdc, of);
@@ -476,11 +471,11 @@ Win32Painter::draw_text (int x, int y, const glyph_t *g, const glyph_t *ge,
   else
     omode = SetBkMode (p_hdc, TRANSPARENT);
 
-  wchar_t wbuf[512];
-  INT wpad[512];
-  int n = paint_build_wchars (g, ge, wbuf, wpad, app.text_font.cell ().cx, 512);
+  wchar_t wbuf[1024];
+  INT wpad[1024];
+  int n = paint_build_wchars (g, ge, wbuf, wpad, app.text_font.cell ().cx, numberof (wbuf));
   /* n=0 でも opaque なら BG fill のため空文字列で呼ぶ (paint_chars と同じ)。 */
-  ExtTextOutW (p_hdc, x + f.offset ().x, y + f.offset ().y,
+  draw_cell_text (p_hdc, x, y, f.offset ().x, f.offset ().y,
                (opaque ? ETO_OPAQUE : 0) | ETO_CLIPPED,
                clip, wbuf, n, n > 0 ? wpad : 0);
 
@@ -527,9 +522,9 @@ Win32Painter::text_width (const glyph_t *g, const glyph_t *ge, int charset)
 {
   const FontObject &f = app.text_font.font (charset);
   HGDIOBJ of = SelectObject (p_hdc, HFONT (f.font_handle ()));
-  wchar_t wbuf[512];
-  INT wpad[512];
-  int n = paint_build_wchars (g, ge, wbuf, wpad, app.text_font.cell ().cx, 512);
+  wchar_t wbuf[1024];
+  INT wpad[1024];
+  int n = paint_build_wchars (g, ge, wbuf, wpad, app.text_font.cell ().cx, numberof (wbuf));
   SIZE sz;
   GetTextExtentPoint32W (p_hdc, wbuf, n, &sz);
   SelectObject (p_hdc, of);
@@ -646,7 +641,8 @@ Window::paint_glyphs (Painter &painter, const glyph_t *gstart, const glyph_t *g,
       char *b = buf;
       if (!(c & GLYPH_BITMAP_BIT))
         {
-          for (; b < be && *b == ' '; b++)
+          // A code point such as U+1F620 also ends in byte 0x20.
+          for (; b < be && GLYPH_CP (g0[b - buf]) == ' '; b++)
             ;
           g0 += b - buf;
         }
@@ -1499,7 +1495,7 @@ Window::reframe ()
   if (w_point.p_offset != w_point.p_chunk->c_used)
     {
       Char c = w_point.ch ();
-      if (c != CC_LFD && c != CC_TAB && char_width (c) == 2)
+      if (c != CC_LFD && c != CC_TAB && DisplayChar (w_point).width () == 2)
         maxwidth--;
     }
 
@@ -1696,15 +1692,11 @@ Window::paint_minibuffer_message (lisp string)
           else
             {
               uint32_t cp = uint32_t (cc);
-              int w = unicode_width (cp);
-              if (w == 2)
-                {
-                  if (g + 1 == ge)
-                    break;
-                  g = glyph_dbchar (g, cp, 0, 0);
-                }
-              else
-                g = glyph_sbchar (g, cp, 0, 0);
+              unsigned next = p < pe ? *p : 0;
+              int w = unicode_cell_width (cp, next);
+              if (w == 2 && g + 1 == ge)
+                break;
+              g = glyph_display_char (g, cp, next, w, 0, 0);
             }
         }
 
@@ -2483,13 +2475,13 @@ flush_term_run (HDC hdc, Painter &painter, term_run &run, int cellh)
   COLORREF ofg = SetTextColor (hdc, run.fg);
   COLORREF obg = SetBkColor (hdc, run.bg);
   RECT rc = { run.x, run.y, run.x + run.w, run.y + cellh };
-  ExtTextOutW (hdc, run.x + f.offset ().x, run.y + f.offset ().y,
+  draw_cell_text (hdc, run.x, run.y, f.offset ().x, f.offset ().y,
                ETO_OPAQUE | ETO_CLIPPED, &rc, run.buf, run.n, run.dx);
   if (run.attrs & TATTR_BOLD)
     {
       /* 1px ずらして重ね描き (本文側と同じ太字の作り方)。 */
       int om = SetBkMode (hdc, TRANSPARENT);
-      ExtTextOutW (hdc, run.x + f.offset ().x + 1, run.y + f.offset ().y,
+      draw_cell_text (hdc, run.x + 1, run.y, f.offset ().x, f.offset ().y,
                    ETO_CLIPPED, &rc, run.buf, run.n, run.dx);
       SetBkMode (hdc, om);
     }
@@ -2595,6 +2587,7 @@ Window::paint_terminal (Painter &painter, Terminal *term, int force)
               rowbuf[c].bg = TCOLOR_DEFAULT;
               rowbuf[c].attrs = 0;
               rowbuf[c].wide = 0;
+              rowbuf[c].selector = 0;
             }
           else
             rowbuf[c] = *term->display_cell (r, c);
@@ -2643,7 +2636,7 @@ Window::paint_terminal (Painter &painter, Terminal *term, int force)
           /* TermCell::ch は code point。GDI に渡すのは UTF-16 なので、
              BMP 外は surrogate pair の 2 単位にする。 */
           ucs4_t ich = tc->ch;
-          wchar_t wc[2];
+          wchar_t wc[3];
           int wcl = 1;
           if (ich == 0 || ich == ' ')
             wc[0] = L' ';
@@ -2656,6 +2649,8 @@ Window::paint_terminal (Painter &painter, Terminal *term, int force)
               wcl = 2;
             }
 
+          if (tc->selector)
+            wc[wcl++] = wchar_t (tc->selector);
           int role = pick_terminal_font (hdc, ich, tc->wide == 1);
           int px = c * cellw + cellw / 2;
 

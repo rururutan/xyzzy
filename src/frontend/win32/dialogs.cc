@@ -4,6 +4,7 @@
 #include "privctrl.h"
 #include "dialogs.h"
 #include "ofn.h"
+#include "display-win32.h"
 #include "thread.h"
 #include "xstrlist.h"
 #include "version.h"
@@ -855,6 +856,12 @@ OFN::wndproc (UINT msg, WPARAM wparam, LPARAM lparam)
             }
           PostMessage (ofn_hwnd, WM_PRIVATE_SIZE, 0, 0);
         }
+      return 0;
+
+    case WM_NOTIFY:
+      if ((Flags & OFN_EXPLORER) && lparam
+          && ((NMHDR *)lparam)->code == CDN_FOLDERCHANGE)
+        refresh_file_view (GetParent (ofn_hwnd));
       return 0;
 
     case WM_PRIVATE_SIZE:

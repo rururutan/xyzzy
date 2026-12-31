@@ -15,6 +15,7 @@
 #endif
 
 #include "xlist.h"
+#include "bar-metrics.h"
 
 class dock_frame;
 
@@ -83,8 +84,7 @@ public:
       DOCKABLE_ALL = BORDER_ALL
     };
 
-  enum {DOCK_BAR_CLIENT_HEIGHT = 22};
-  //enum {DOCK_BAR_DEFAULT_HEIGHT = DOCK_BAR_CLIENT_HEIGHT + HORZ_TOP_PAD + HORZ_BOTTOM_PAD};
+
   enum {DOCK_LENGTH_INFINITE = 0x7fff};
 
 protected:
@@ -207,11 +207,11 @@ class tool_bar: public dock_bar
 {
 protected:
   SIZE t_button_size;
-  SIZE t_bitmap_size;
+  HIMAGELIST t_images;
   const tool_bm::bm_node *t_bm;
 protected:
   virtual void dock_edge ();
-  void set_bitmap ();
+  bool set_bitmap ();
   int nc_calc_size (RECT &) const;
   virtual LRESULT wndproc (UINT, WPARAM, LPARAM);
   int tb_flat_p () const {return new_comctl_p () && style () & TBSTYLE_FLAT;}
@@ -220,20 +220,6 @@ public:
   tool_bar (dock_frame &, lisp);
   ~tool_bar ();
   int create (HWND, DWORD, UINT);
-  int set_bitmap_size (int cx, int cy)
-    {
-      t_bitmap_size.cx = cx;
-      t_bitmap_size.cy = cy;
-      return sendmsg (TB_SETBITMAPSIZE, 0, MAKELONG (cx, cy));
-    }
-  int set_button_size (int cx, int cy)
-    {
-      t_button_size.cx = cx;
-      t_button_size.cy = cy;
-      return sendmsg (TB_SETBUTTONSIZE, 0, MAKELONG (cx, cy));
-    }
-  int add_bitmap (const TBADDBITMAP &tbab, int n)
-    {return sendmsg (TB_ADDBITMAP, n, LPARAM (&tbab));}
   int button_count () const
     {return sendmsg (TB_BUTTONCOUNT, 0, 0);}
   int add_buttons (int n, const TBBUTTON *b)
@@ -272,6 +258,10 @@ protected:
   int t_horz_width;
   int t_horz_height;
 private:
+  BarMetrics t_metrics;
+  HFONT t_font = 0;
+  void select_tab_font (int angle);
+  void apply_tab_style ();
   int t_erasebkgnd_called;
   int t_dots;
   static const wchar_t b_tab_bar_spin_prop[];
@@ -316,7 +306,8 @@ private:
   static LRESULT CALLBACK spin_wndproc (HWND, UINT, WPARAM, LPARAM);
 public:
   tab_bar (dock_frame &, lisp);
-  ~tab_bar () {}
+  ~tab_bar ();
+  void reload_settings () override;
   int create (HWND hwnd_parent, DWORD style, UINT id)
     {
       return dock_bar::create (0, WC_TABCONTROL, L"",
@@ -425,7 +416,7 @@ public:
   void remove (dock_bar *);
   void calc_layout (RECT &, HWND);
   int move_bar (dock_bar *, int, int);
-  void reload_settings ();
+  void reload_settings (bool reload_bitmaps = true);
   int notify (NMHDR *, LRESULT &);
   void cleanup ();
   int modified () const {return f_arrange;}

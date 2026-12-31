@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "display-win32.h"
 #include "ed.h"
 #include "monitor.h"
 
@@ -13,8 +14,8 @@ static int f_first_time;
 #define XPAD 2
 #define YPAD 1
 
-#define TEXTCOLOR (!sysdep.Win4p () ? RGB (0, 0, 128) : GetSysColor (COLOR_INFOTEXT))
-#define BACKCOLOR (!sysdep.Win4p () ? RGB (255, 255, 0) : GetSysColor (COLOR_INFOBK))
+#define TEXTCOLOR (!sysdep.Win4p () ? RGB (0, 0, 128) : display_color (XCOLORREF (0, COLOR_INFOTEXT), editor_dark_mode ()))
+#define BACKCOLOR (!sysdep.Win4p () ? RGB (255, 255, 0) : display_color (XCOLORREF (0, COLOR_INFOBK), editor_dark_mode ()))
 
 #define TIMER_ID 1
 

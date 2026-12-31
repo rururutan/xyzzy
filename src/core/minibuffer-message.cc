@@ -14,15 +14,15 @@
 
 #include "stdafx.h"
 #include "ed.h"
+#include "eaw.h"
 #include "minibuffer-message.h"
 
 static int
-message_char_width (ucs4_t cc)
+message_char_width (ucs4_t cc, ucs4_t next)
 {
   if (cc < ' ' || cc == CC_DEL)
     return 2;                   // ^X の形で 2 桁
-  int w = unicode_width (uint32_t (cc));
-  return w > 0 ? w : 1;
+  return unicode_cell_width (cc, next);
 }
 
 int
@@ -57,7 +57,7 @@ minibuffer_message_layout (lisp string, int columns, int maxrows,
           continue;
         }
 
-      int w = message_char_width (p[i]);
+      int w = message_char_width (p[i], i + 1 < len ? p[i + 1] : 0);
       if (x + w > columns && i > start)
         {
           rows[nrows].p1 = start;

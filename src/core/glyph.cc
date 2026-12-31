@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "ed.h"
+#include "cell-width.h"
 #include "binfo.h"
 #include "syntaxinfo.h"
 #include "jisx0212-hash.h"
@@ -28,29 +29,6 @@ static inline glyph_t
 gb (glyph_t bm)
 {
   return bm | MAKE_GLYPH_FONT (FONT_ASCII) | GLYPH_WIDTH_NARROW;
-}
-
-/* UTF-16 surrogate pair 検出と code point 合成。p は high surrogate を
-   既に *p++ で消費済の状態で呼ぶ。peek 範囲は同一 chunk 内に限定し、
-   chunk 境界をまたぐ surrogate pair は high surrogate 単独として扱う
-   (まれな edge case、Phase 3 で正規化候補)。
-   return: 合成後の code point。p が surrogate pair 後半を消費した場合
-           consumed = 1、それ以外 0。 */
-static inline uint32_t
-fold_surrogate (Char first, const Char *&p, const Char *pe, int &consumed)
-{
-  consumed = 0;
-  if (first >= 0xD800 && first <= 0xDBFF
-      && p < pe && *p >= 0xDC00 && *p <= 0xDFFF)
-    {
-      uint32_t cp = 0x10000u
-                     + ((uint32_t (first) - 0xD800u) << 10)
-                     + (uint32_t (*p) - 0xDC00u);
-      p++;
-      consumed = 1;
-      return cp;
-    }
-  return first;
 }
 
 int
@@ -945,15 +923,11 @@ no_guide:
               else
                 {
                   uint32_t cp = uint32_t (cc);
-                  int w = unicode_width (cp);
-                  if (w == 2)
-                    {
-                      if (g + 1 == ge)
-                        break;
-                      g = glyph_dbchar (g, cp, 0, 0);
-                    }
-                  else
-                    g = glyph_sbchar (g, cp, 0, 0);
+                  unsigned next = s < se ? *s : 0;
+                  int w = unicode_cell_width (cp, next);
+                  if (w == 2 && g + 1 == ge)
+                    break;
+                  g = glyph_display_char (g, cp, next, w, 0, 0);
                 }
             }
         }
@@ -1265,12 +1239,9 @@ no_guide:
             }
           else
             {
-              int extra = 0;
-              uint32_t cp = fold_surrogate (cc, p, pe, extra);
-              /* Phase 2-1: p_point は cp 単位。pair を渡っても既に 1 cp 進んで
-                 いるので extra (= pair の low surrogate 分の cu) を加えない。 */
-              (void) extra;
-              int w = unicode_width (cp);
+              DisplayChar ch (cp, p - 1);
+              p += ch.units - 1;
+              int w = ch.width ();
               if (w == 2)
                 {
                   if (g + 1 == ge)
@@ -1364,11 +1335,9 @@ no_guide:
             }
           else
             {
-              int extra = 0;
-              uint32_t cp = fold_surrogate (cc, p, pe, extra);
-              /* Phase 2-1: extra は cu 分、p_point (cp) には加算しない。 */
-              (void) extra;
-              int w = unicode_width (cp);
+              DisplayChar ch (cp, p - 1);
+              p += ch.units - 1;
+              int w = ch.width ();
               if (w == 2)
                 {
                   if (g + 1 == ge)
@@ -1376,9 +1345,9 @@ no_guide:
                       exceed = 1;
                       break;
                     }
-                  g = glyph_dbchar (g, cp, f, wflags);
+                  g = glyph_display_char (g, ch.cp, ch.next, w, f, wflags);
                 }
-              else if (cp == ' ' && guide_columns
+              else if (ch.cp == ' ' && guide_columns
                        && w_top_column + int (g - g0) >= 0
                        && w_top_column + int (g - g0) < guide_columns
                        && ((w_top_column + int (g - g0))
@@ -1386,7 +1355,7 @@ no_guide:
                 g = glyph_indent_guide (g, (f & ~GLYPH_TEXT_MASK) | GLYPH_CTRL,
                                         guide_char);
               else
-                g = glyph_sbchar (g, cp, f, wflags);
+                g = glyph_display_char (g, ch.cp, ch.next, w, f, wflags);
             }
 
           if (f & GLYPH_SELECTED

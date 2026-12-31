@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "display-win32.h"
 #include "ed.h"
 #include "mainframe.h"
 #include "buffer-bar.h"
@@ -137,8 +138,8 @@ buffer_bar::tab_color (const Buffer *bp, COLORREF &fg, COLORREF &bg)
 {
   if (bp == selected_buffer ())
     {
-      fg = get_misc_color (MC_BUFTAB_SEL_FG);
-      bg = get_misc_color (MC_BUFTAB_SEL_BG);
+      fg = misc_display_color (MC_BUFTAB_SEL_FG);
+      bg = misc_display_color (MC_BUFTAB_SEL_BG);
     }
   else
     {
@@ -146,14 +147,14 @@ buffer_bar::tab_color (const Buffer *bp, COLORREF &fg, COLORREF &bg)
       for (wp = app.active_frame.windows; wp; wp = wp->w_next)
         if (wp->w_bufp == bp)
           {
-            fg = get_misc_color (MC_BUFTAB_DISP_FG);
-            bg = get_misc_color (MC_BUFTAB_DISP_BG);
+            fg = misc_display_color (MC_BUFTAB_DISP_FG);
+            bg = misc_display_color (MC_BUFTAB_DISP_BG);
             break;
           }
       if (!wp)
         {
-          fg = get_misc_color (MC_BUFTAB_FG);
-          bg = get_misc_color (MC_BUFTAB_BG);
+          fg = misc_display_color (MC_BUFTAB_FG);
+          bg = misc_display_color (MC_BUFTAB_BG);
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ed.h"
+#include "cell-width.h"
 
 /* Phase 2-1 helpers: Point / buffer offset の cu <-> cp 変換。
    いずれも O(chunks from b_chunkb)。 */
@@ -694,26 +695,10 @@ Buffer::point_column (const Point &point) const
   long column = 0;
   while (p.p_point < point.p_point)
     {
-      Char c = p.p_chunk->c_text[p.p_offset];
-      /* Phase 2-1: surrogate pair は 1 cp 単位でまとめて処理。
-         high 単体で char_columns すると pair 2 col 目が計上されないまま
-         p_point が 1 進んでループ終了し、cursor が pair の 2 col 目に
-         重なる。pair 検出時は合成 cp で width を引き、offset +=2、
-         p_point +=1。 */
-      if (is_high_surrogate (c)
-          && p.p_offset + 1 < p.p_chunk->c_used
-          && is_low_surrogate (p.p_chunk->c_text[p.p_offset + 1]))
-        {
-          column += surrogate_pair_width (c, p.p_chunk->c_text[p.p_offset + 1]);
-          p.p_offset += 2;
-          p.p_point++;
-        }
-      else
-        {
-          column += char_columns (c, column);
-          p.p_offset++;
-          p.p_point++;
-        }
+      DisplayChar ch (p);
+      column += ch.columns (column, b_tab_columns);
+      p.p_offset += ch.units;
+      p.p_point++;
       if (p.p_offset == p.p_chunk->c_used && p.p_chunk->c_next)
         {
           p.p_chunk = p.p_chunk->c_next;
@@ -721,6 +706,23 @@ Buffer::point_column (const Point &point) const
         }
     }
   return column;
+}
+
+static void
+advance_display_char (Chunk *&cp, Point &point, const DisplayChar &ch, point_t limit)
+{
+  point.p_offset += ch.units;
+  point.p_point++;
+  if (point.p_point < limit && ch.has_selector ())
+    {
+      if (point.p_offset == cp->c_used)
+        {
+          cp = cp->c_next;
+          point.p_offset = 0;
+        }
+      point.p_offset++;
+      point.p_point++;
+    }
 }
 
 long
@@ -737,28 +739,12 @@ Buffer::forward_column (Point &point, long ncolumns, long curcol,
       Char c = cp->c_text[point.p_offset];
       if (c == '\n')
         break;
-      /* Phase 2-1: surrogate pair 対応 (point_column と同じ発想)。 */
-      int ncol;
-      int pair_p = (is_high_surrogate (c)
-                    && point.p_offset + 1 < cp->c_used
-                    && is_low_surrogate (cp->c_text[point.p_offset + 1]));
-      if (pair_p)
-        ncol = surrogate_pair_width (c, cp->c_text[point.p_offset + 1]);
-      else
-        ncol = char_columns (c, curcol);
+      DisplayChar ch (cp, cp->c_text + point.p_offset);
+      int ncol = ch.columns (curcol, b_tab_columns);
       if (!can_exceed && curcol + ncol > ncolumns)
         break;
       curcol += ncol;
-      if (pair_p)
-        {
-          point.p_offset += 2;
-          point.p_point++;
-        }
-      else
-        {
-          point.p_offset++;
-          point.p_point++;
-        }
+      advance_display_char (cp, point, ch, limit);
       if (point.p_offset == cp->c_used)
         {
           if (!cp->c_next)
@@ -878,7 +864,7 @@ Window::scroll_window_horizontally (long ncolumns, int abs)
       if (w_point.p_offset != w_point.p_chunk->c_used)
         {
           Char c = w_point.ch ();
-          if (c != CC_LFD && c != CC_TAB && char_width (c) == 2)
+          if (c != CC_LFD && c != CC_TAB && DisplayChar (w_point).width () == 2)
             cx--;
         }
       if (cx <= 0)
@@ -1337,12 +1323,17 @@ Buffer::parse_fold_line (Point &point, long fold_columns,
       if (c == '\n')
         break;
 
-      int cl = char_columns (c, f.column);
+      DisplayChar ch (f.cp, f.p - 1);
+      f.p += ch.units - 1;
+      int cl = ch.columns (f.column, b_tab_columns);
       f.column += cl;
       if (f.column >= fold_columns)
         {
-          if (f.column > fold_columns && cl == 2 && c != '\t')
-            f.p--;
+          if (f.column > fold_columns && cl == 2 && c != '\t'
+              && f.p - ch.units != f.p0)
+            f.p -= ch.units;
+          else if (ch.has_selector ())
+            hang_char1 (f, Char (ch.next));
           if (param.mode & (KINSOKU_EOL | KINSOKU_SPC) && hang_char (f, param.mode))
             break;
           if (param.mode & KINSOKU_CHARS)
@@ -1408,17 +1399,21 @@ Buffer::parse_fold_line (Point &point, long max_width, const glyph_width &gw,
       if (c == '\n')
         break;
 
-      if (c == '\t')
-        pixel += (get_glyph_width (' ', gw)
-                  * (b_tab_columns - f.column % b_tab_columns));
-      else
+      DisplayChar ch (f.cp, f.p - 1);
+      f.p += ch.units - 1;
+      int cl = ch.columns (f.column, b_tab_columns);
+      if (c == '\t' || ch.units == 2 || ch.has_selector ())
+        pixel += get_glyph_width (' ', gw) * cl;
+      else if (cl)
         pixel += get_glyph_width (c, gw);
-      int cl = char_columns (c, f.column);
       f.column += cl;
       if (pixel >= max_width)
         {
-          if (pixel > max_width && cl == 2 && c != '\t')
-            f.p--;
+          if (pixel > max_width && cl == 2 && c != '\t'
+              && f.p - ch.units != f.p0)
+            f.p -= ch.units;
+          else if (ch.has_selector ())
+            hang_char1 (f, Char (ch.next));
           if (param.mode & (KINSOKU_EOL | KINSOKU_SPC) && hang_char (f, param.mode))
             break;
           if (param.mode & KINSOKU_WORDWRAP)
@@ -1610,17 +1605,9 @@ Buffer::folded_point_column_1 (point_t goal, Point &point) const
       const Char *pe = p + step_cu;
       while (p < pe)
         {
-          /* surrogate pair は合成した code point で幅を引く。cu ごとに
-             char_columns を足すと half が 1 幅ずつ数えられて常に 2 に
-             なるので、幅 1 の BMP 外の文字 (数学英数字など) で
-             point_column / forward_column とずれる。 */
-          if (is_high_surrogate (*p) && p + 1 < pe && is_low_surrogate (p[1]))
-            {
-              column += surrogate_pair_width (p[0], p[1]);
-              p += 2;
-            }
-          else
-            column += char_columns (*p++, column);
+          DisplayChar ch (point.p_chunk, p);
+          column += ch.columns (column, b_tab_columns);
+          p += ch.units;
         }
       (void) tail_cu;
       rest_cp -= step_cp;
@@ -1738,15 +1725,12 @@ Buffer::folded_forward_column (Point &point, long ncolumns, long curcol,
   Chunk *cp = point.p_chunk;
   while (point.p_point < limit)
     {
-      Char c = cp->c_text[point.p_offset];
-      long nextcol = curcol + char_columns (c, curcol);
+      DisplayChar ch (cp, cp->c_text + point.p_offset);
+      long nextcol = curcol + ch.columns (curcol, b_tab_columns);
       if (!can_exceed && nextcol > ncolumns)
         break;
       curcol = nextcol;
-      int old_off = point.p_offset++;
-      if (!(is_low_surrogate (c) && old_off > 0
-            && is_high_surrogate (cp->c_text[old_off - 1])))
-        point.p_point++;
+      advance_display_char (cp, point, ch, limit);
       if (point.p_offset == cp->c_used)
         {
           if (!cp->c_next)
@@ -2729,7 +2713,8 @@ Fcount_column (lisp string, lisp start, lisp lbuffer)
              : Buffer::coerce_to_buffer (lbuffer)->b_tab_columns);
   for (const ucs4_t *p = xstring_contents (string), *pe = p + xstring_length (string);
        p < pe; p++)
-    column += char_columns (*p, column, tab);
+    column += *p == '\t' ? tab - column % tab
+                         : unicode_cell_width (*p, p + 1 < pe ? p[1] : 0);
   return make_fixnum (column);
 }
 

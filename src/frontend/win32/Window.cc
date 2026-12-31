@@ -6,13 +6,14 @@
 #include "gdi-utils.h"
 #include "conf.h"
 #include "font-win32.h"
+#include "display-win32.h"
 #include "ipc.h"
 #include "wheel.h"
 #include "painter-win32.h"
 #include "term.h"
 #include "modeline-painter.h"
 
-#define RULER_HEIGHT 13
+#define RULER_HEIGHT (win32_sysdep.bars.ruler_height ())
 #define FRAME_WIDTH 2
 
 int Window::w_hjump_columns = 8;
@@ -377,6 +378,8 @@ Window::init (int minibufp, int temporary)
                        0, 0, 0, 0, g_active_frame_hwnd, 0, app.hinst, this))
     FEstorage_error ();
 
+  if (editor_dark_mode ())
+    theme_editor_scrollbars (hwnd (), true);
   if (minibufp)
     w_hwnd_ml = 0;
   else if (!CreateWindow (Application::ModelineClassName, L"",
@@ -508,6 +511,29 @@ Window::save_buffer_params ()
   w_bufp->b_disp = w_disp;
 }
 
+// Older ini files contain literal copies of the factory syntax colors.
+// Adjust those only when the background follows the Windows theme.
+static COLORREF
+editor_color (const XCOLORREF *colors, int i)
+{
+  bool dark = editor_dark_mode () && colors[WCOLOR_BACK].syscolor_index () == COLOR_WINDOW;
+  if (dark && colors[i].rgb == wcolor_index_names[i].rgb)
+    switch (i)
+      {
+      case WCOLOR_KWD1: return RGB (110, 180, 255);
+      case WCOLOR_KWD2:
+      case WCOLOR_STRING: return RGB (185, 220, 155);
+      case WCOLOR_KWD3:
+      case WCOLOR_CURSOR: return RGB (210, 155, 230);
+      case WCOLOR_COMMENT: return RGB (130, 190, 125);
+      case WCOLOR_CTRL:
+      case WCOLOR_TAG: return RGB (220, 205, 145);
+      case WCOLOR_CARET: return RGB (235, 235, 235);
+      case WCOLOR_IMECARET: return RGB (255, 140, 140);
+      }
+  return display_color (colors[i], dark);
+}
+
 void
 Window::change_color ()
 {
@@ -516,7 +542,7 @@ Window::change_color ()
   if (w_bufp && w_bufp->b_colors_enable)
     {
       for (int i = 0; i < USER_DEFINABLE_COLORS; i++)
-        cbuf[i] = w_bufp->b_colors[i];
+        cbuf[i] = editor_color (w_bufp->b_colors, i);
       cc = cbuf;
     }
   else
@@ -615,6 +641,15 @@ Window::set_window ()
 }
 
 void
+refresh_editor_colors ()
+{
+  for (int i = 0; i < USER_DEFINABLE_COLORS; i++)
+    Window::default_colors[i] = editor_color (Window::default_xcolors, i);
+  for (int i = 0; i < numberof (Window::modeline_xcolors); i++)
+    Window::modeline_colors[i] = display_color (Window::modeline_xcolors[i], editor_dark_mode ());
+}
+
+void
 Window::init_colors (const XCOLORREF *colors, const XCOLORREF *mlcolors,
                      const XCOLORREF *fg_colors, const XCOLORREF *bg_colors)
 {
@@ -632,10 +667,7 @@ Window::init_colors (const XCOLORREF *colors, const XCOLORREF *mlcolors,
     for (i = 1; i < numberof (w_textprop_xbackcolor); i++)
       w_textprop_xbackcolor[i] = bg_colors[i];
 
-  for (i = 0; i < USER_DEFINABLE_COLORS; i++)
-    default_colors[i] = default_xcolors[i];
-  for (i = 0; i < numberof (modeline_xcolors); i++)
-    modeline_colors[i] = modeline_xcolors[i];
+  refresh_editor_colors ();
   for (i = 1; i < numberof (w_textprop_xforecolor); i++)
     w_textprop_forecolor[i] = w_textprop_xforecolor[i];
   for (i = 1; i < numberof (w_textprop_xbackcolor); i++)
@@ -1219,6 +1251,8 @@ Window::terminal_copy_selection (Terminal *term) const
               buf[len++] = wchar_t (utf16_ucs4_to_pair_high (ch));
               buf[len++] = wchar_t (utf16_ucs4_to_pair_low (ch));
             }
+          if (tc->selector)
+            buf[len++] = wchar_t (tc->selector);
         }
       if (r < r1)
         {
@@ -2724,7 +2758,7 @@ Window::calc_ruler_rect (RECT &r) const
     r.left += (LINENUM_COLUMNS + 1) * app.text_font.cell ().cx;
   r.top = p.y - RULER_HEIGHT;
   r.right = p.x + w_clsize.cx + RIGHT_PADDING - 1;
-  r.bottom = p.y - 3;
+  r.bottom = p.y - win32_sysdep.bars.px (2);
 }
 
 inline void
@@ -2772,10 +2806,11 @@ Window::paint_ruler (Painter &painter, const RECT &r, int x, int y, int column) 
                                (const Char *)wbuf, l, win32_sysdep.window_text, 0,
                                PFONT_RULER, &r, false);
     }
-  else if (!(column % 5))
-    painter.draw_vline (x, y - 2, y + 2, win32_sysdep.window_text);
   else
-    painter.draw_vline (x, y - 1, y + 1, win32_sysdep.window_text);
+    {
+      int tick = win32_sysdep.bars.px (column % 5 ? 1 : 2);
+      painter.draw_vline (x, y - tick, y + tick, win32_sysdep.window_text);
+    }
 }
 
 void

@@ -530,3 +530,13 @@ OSC の終端 BEL を本文側の BEL と二重に数えない。"
 (deftest terminal-key-from-char-non-bmp ()
   (term-key (code-char 128512))
   => (240 159 152 128))
+
+(deftest terminal-weather-emoji ()
+  (let ((cells (first (term-feed 2 20 "⛄☃️❄️X"))))
+    (mapcar (function first) (subseq cells 0 7)))
+  => (#x26c4 0 #x2603 0 #x2744 0 88))
+
+(deftest terminal-emoji-at-margin ()
+  (let ((rows (term-feed 2 4 "abc❄️X")))
+    (mapcar (lambda (row) (mapcar (function first) row)) rows))
+  => ((97 98 99 0) (#x2744 0 88 0)))

@@ -3,6 +3,41 @@
 #include "conf.h"
 #include "font-metrics.h"
 #include "font-win32.h"
+#include "display-win32.h"
+#include "win32sysdep.h"
+
+static int monitor_dpi;
+static int reference_dpi;
+static FontSetParam reference_font;
+static bool resizing_font;
+
+static void
+scale_font (FontSetParam &param, int from, int to)
+{
+  for (auto &lf : param.fs_logfont)
+    lf.lfHeight = display_height (lf.lfHeight, from, to, param.fs_size_pixel);
+}
+
+void
+update_editor_dpi (int dpi)
+{
+  if (!dpi || dpi == monitor_dpi)
+    return;
+  monitor_dpi = dpi;
+  win32_sysdep.update_ruler (dpi);
+  if (!reference_dpi || !app.active_frame.windows)
+    return;
+  if (reference_font.fs_size_pixel)
+    {
+      Window::compute_geometry ();
+      return;
+    }
+  FontSetParam param = reference_font;
+  scale_font (param, reference_dpi, dpi);
+  resizing_font = true;
+  Window::change_parameters (param);
+  resizing_font = false;
+}
 
 const UINT FontSet::fs_lang_id[] =
 {
@@ -169,6 +204,8 @@ FontObject::set_metrics (const FontMetricsResult &r)
 int
 FontObject::dpi ()
 {
+  if (monitor_dpi)
+    return monitor_dpi;
   Win32FontMetrics fm;
   return fm.dpi_y ();
 }
@@ -624,7 +661,12 @@ FontSet::create (const FontSetParam &param)
      ままになり、全 bitmap マークの blit が空振りする。 */
   create_fontset_bitmap (*this);
 
-  save_params (param);
+  if (!resizing_font)
+    {
+      reference_font = param;
+      reference_dpi = FontObject::dpi ();
+      save_params (param);
+    }
   return 1;
 }
 
@@ -633,6 +675,7 @@ FontSet::save_params (const FontSetParam &param)
 {
   for (int i = 0; i < FONT_MAX; i++)
     write_conf (cfgFont, regent (i), param.fs_logfont[i]);
+  write_conf (cfgFont, "sizeDpi", reference_dpi);
   write_conf (cfgFont, cfgLineSpacing, param.fs_line_spacing);
   write_conf (cfgFont, cfgBackslash, param.fs_use_backsl);
   write_conf (cfgFont, cfgRecommendSize, param.fs_recommend_size);
@@ -732,7 +775,17 @@ FontSet::init ()
 {
   FontSetParam param;
   load_params (param);
+  // Keep the original LOGFONT as the reference even after a restart on
+  // another monitor. Only an explicit font change should save resized values.
+  int dpi;
+  if (!read_conf (cfgFont, "sizeDpi", dpi) || dpi <= 0)
+    dpi = 96;
+  reference_font = param;
+  reference_dpi = dpi;
+  scale_font (param, dpi, FontObject::dpi ());
+  resizing_font = true;
   create (param);
+  resizing_font = false;
 }
 
 lisp

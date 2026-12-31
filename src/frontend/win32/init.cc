@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "display-win32.h"
 #include "ed.h"
 #include "ed-hwnd.h"
 #include "toplev.h"
@@ -857,6 +858,8 @@ init_app (HINSTANCE hinst, int passed_cmdshow, int &ole_initialized)
   copy_handle (STD_ERROR_HANDLE, 2);
 
   Ctl3d::enable (hinst);
+  if (!g_batch_mode)
+    start_ui_theme ();
 
 #ifdef _MSC_VER
   _set_new_handler (handle_new_failure);
@@ -1109,6 +1112,7 @@ WinMain (HINSTANCE hinst, HINSTANCE, LPSTR, int cmdshow)
 
     }
 
+  stop_ui_theme ();
   mouse_state::remove_hook ();
 
   if (get_toplevel_window ())

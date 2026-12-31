@@ -26,3 +26,15 @@
         (char-columns (code-char #x2013))  ; EN DASH –
         (char-columns (code-char #x2015))) ; HORIZONTAL BAR ―
   => (2 2 2))
+
+(deftest eaw-emoji-presentation ()
+  (list (count-column "⛄☃️❄️") (count-column "❄") (count-column "❄︎")
+        (count-column "A❄️B") (count-column "❄️❄️") (count-column "😀"))
+  => (6 1 1 4 4 2))
+
+(deftest eaw-emoji-buffer-columns ()
+  (with-temp-buffer
+    (insert "A⛄☃️❄️B")
+    (list (current-column) (progn (goto-column 7) (current-column))
+          (- (point-max) (point))))
+  => (8 7 1))

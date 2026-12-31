@@ -2,6 +2,7 @@
 #include "ed.h"
 #include "win32sysdep.h"
 #include "colors.h"
+#include "display-win32.h"
 #include "conf.h"
 #include "Filer.h"
 #include "mainframe.h"
@@ -36,6 +37,15 @@ XCOLORREF
 get_misc_color (int i)
 {
   return xcolors[i];
+}
+
+COLORREF
+misc_display_color (int i)
+{
+  if (editor_dark_mode () && (i == MC_BUFTAB_SEL_BG || i == MC_TAB_SEL_BG)
+      && xcolors[i].syscolor_index () == COLOR_BTNFACE)
+    return RGB (65, 65, 65);
+  return display_color (xcolors[i], editor_dark_mode ());
 }
 
 static void

@@ -2,6 +2,7 @@
 #include "sysdep.h"
 #include "vfs.h"
 #include "resource.h"
+#include "display-win32.h"
 
 Win32Sysdep win32_sysdep;
 Sysdep &sysdep = win32_sysdep;
@@ -49,17 +50,28 @@ Win32Sysdep::Win32Sysdep ()
   hfont_ui90 = 0;
   hfont_ui270 = 0;
 
-  LOGFONTW lf;
-  memset (&lf, 0, sizeof lf);
-  lf.lfHeight = 12;
-  wcscpy (lf.lfFaceName, L"Arial");
-  hfont_ruler = CreateFontIndirectW (&lf);
+  hfont_ruler = 0;
+  update_ruler (96);
+  load_colors ();
+}
+
+void
+Win32Sysdep::update_ruler (int dpi)
+{
+  if (hfont_ruler && bars.dpi == dpi)
+    return;
+  bars = BarMetrics (dpi);
+  HFONT next = bars.create_font (0, true);
+  if (!next)
+    return;
+  if (hfont_ruler)
+    DeleteObject (hfont_ruler);
+  hfont_ruler = next;
   HDC hdc = GetDC (0);
   HGDIOBJ of = SelectObject (hdc, hfont_ruler);
   GetTextExtentPoint32W (hdc, L"0", 1, &ruler_ext);
   SelectObject (hdc, of);
-
-  load_colors ();
+  ReleaseDC (0, hdc);
 }
 
 Sysdep::~Sysdep ()
@@ -235,15 +247,15 @@ Win32Sysdep::ui_font270 ()
 void
 Win32Sysdep::load_colors ()
 {
-  btn_text = GetSysColor (COLOR_BTNTEXT);
-  btn_highlight = GetSysColor (COLOR_BTNHIGHLIGHT);
-  btn_shadow = GetSysColor (COLOR_BTNSHADOW);
-  btn_face = GetSysColor (COLOR_BTNFACE);
-  window_text = GetSysColor (COLOR_WINDOWTEXT);
-  window = GetSysColor (COLOR_WINDOW);
-  gray_text = GetSysColor (COLOR_GRAYTEXT);
-  highlight_text = GetSysColor (COLOR_HIGHLIGHTTEXT);
-  highlight = GetSysColor (COLOR_HIGHLIGHT);
+  btn_text = display_color (XCOLORREF (0, COLOR_BTNTEXT), editor_dark_mode ());
+  btn_highlight = display_color (XCOLORREF (0, COLOR_BTNHIGHLIGHT), editor_dark_mode ());
+  btn_shadow = display_color (XCOLORREF (0, COLOR_BTNSHADOW), editor_dark_mode ());
+  btn_face = display_color (XCOLORREF (0, COLOR_BTNFACE), editor_dark_mode ());
+  window_text = display_color (XCOLORREF (0, COLOR_WINDOWTEXT), editor_dark_mode ());
+  window = display_color (XCOLORREF (0, COLOR_WINDOW), editor_dark_mode ());
+  gray_text = display_color (XCOLORREF (0, COLOR_GRAYTEXT), editor_dark_mode ());
+  highlight_text = display_color (XCOLORREF (0, COLOR_HIGHLIGHTTEXT), editor_dark_mode ());
+  highlight = display_color (XCOLORREF (0, COLOR_HIGHLIGHT), editor_dark_mode ());
 }
 
 void

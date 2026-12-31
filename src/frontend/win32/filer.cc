@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "display-win32.h"
 #include "ed.h"
 #include "ed-hwnd.h"
 #include "win32sysdep.h"
@@ -109,12 +110,12 @@ FilerView::set_font () const
 void
 FilerView::set_colors () const
 {
-  ListView_SetTextColor (fv_hwnd, get_misc_color (MC_FILER_FG));
-  ListView_SetTextBkColor (fv_hwnd, get_misc_color (MC_FILER_BG));
-  ListView_SetBkColor (fv_hwnd, get_misc_color (MC_FILER_BG));
-  ListView_SetCursorColor (fv_hwnd, get_misc_color (MC_FILER_CURSOR));
-  ListView_SetHighlightTextColor (fv_hwnd, get_misc_color (MC_FILER_HIGHLIGHT_FG));
-  ListView_SetHighlightColor (fv_hwnd, get_misc_color (MC_FILER_HIGHLIGHT_BG));
+  ListView_SetTextColor (fv_hwnd, misc_display_color (MC_FILER_FG));
+  ListView_SetTextBkColor (fv_hwnd, misc_display_color (MC_FILER_BG));
+  ListView_SetBkColor (fv_hwnd, misc_display_color (MC_FILER_BG));
+  ListView_SetCursorColor (fv_hwnd, misc_display_color (MC_FILER_CURSOR));
+  ListView_SetHighlightTextColor (fv_hwnd, misc_display_color (MC_FILER_HIGHLIGHT_FG));
+  ListView_SetHighlightColor (fv_hwnd, misc_display_color (MC_FILER_HIGHLIGHT_BG));
   InvalidateRect (fv_hwnd, 0, 1);
 }
 

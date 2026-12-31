@@ -42,6 +42,7 @@ struct TermCell
   term_color_t bg;     // background (TCOLOR_*)
   uint8_t attrs;       // TATTR_*
   uint8_t wide;        // 1 = wide char first cell, 2 = wide char continuation
+  uint16_t selector;   // VS15 or VS16, zero if absent
 };
 
 class Terminal
@@ -103,6 +104,7 @@ class Terminal
   /* REP (CSI Pn b) が繰り返す「直前に置いた文字」。put_char で更新する。
      0 = まだ何も置いていない (REP は無視)。 */
   uint32_t t_last_char;
+  uint16_t t_last_selector;
 
   /* Synchronized output (DECSET/DECRST 2026)。kitty/iTerm2 発祥で
      WezTerm/foot/Windows Terminal 等も追随した、フレーム単位の再描画を
@@ -147,7 +149,7 @@ class Terminal
   void clear_region (int r1, int c1, int r2, int c2);
   void scroll_up (int top, int bottom, int n);
   void scroll_down (int top, int bottom, int n);
-  void put_char (uint32_t ucs);
+  void put_char (uint32_t ucs, uint16_t selector = 0);
   void new_line ();
   void carriage_return ();
   void backspace ();
